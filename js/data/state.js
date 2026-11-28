@@ -38,6 +38,13 @@ let state = {
   pointageDate: todayISO(),
   pointageLieu: '',
   pointageFastMode: true,
+  // Brouillon des statuts cochés avant l'enregistrement du pointage, par id
+  // de séance : { [sessionId]: { [membreId]: { statut, retard } } }. Permet
+  // de retrouver une saisie en cours après être allé sur un autre onglet
+  // (ex. Membres, pour ajouter un AP) puis être revenu sur Pointage — sans
+  // ce brouillon, le changement d'onglet reconstruit l'écran depuis
+  // d.pointages (encore vide tant que rien n'est enregistré) et perd tout.
+  pointageDraft: {},
   importStep: 0,
   importRows: [],
   importHeaders: [],
