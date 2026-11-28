@@ -19,6 +19,16 @@ function renderPointage() {
   let currentPointages = {};
   if (state.pointageSessionId !== 'new') {
     d.pointages.filter(p => p.sessionId === state.pointageSessionId).forEach(p => currentPointages[p.membreId] = p);
+    // Complète avec le brouillon (statuts déjà cochés mais pas encore
+    // enregistrés) pour les membres sans pointage réel sur cette séance —
+    // c'est ce qui permet de retrouver une saisie en cours après être passé
+    // par un autre onglet. Un pointage réel (déjà enregistré) prime toujours.
+    const draft = state.pointageDraft[state.pointageSessionId];
+    if (draft) {
+      Object.keys(draft).forEach(membreId => {
+        if (!currentPointages[membreId]) currentPointages[membreId] = draft[membreId];
+      });
+    }
   }
   const programmeSessionIds = new Set(d.sessions
     .filter(session => session.programmeId === state.pointageProgId && session.id !== state.pointageSessionId)
@@ -293,6 +303,7 @@ function attachPointageEvents() {
       async () => {
         d.pointages = d.pointages.filter(p => p.sessionId !== state.pointageSessionId);
         d.sessions = d.sessions.filter(s => s.id !== state.pointageSessionId);
+        delete state.pointageDraft[state.pointageSessionId];
         await saveData();
         state.pointageSessionId = 'new';
         showToast('Séance supprimée');
@@ -305,6 +316,17 @@ function attachPointageEvents() {
     state.memberDetailId = btn.dataset.id;
     render();
   }));
+
+  // Persiste l'état d'une ligne (statut + retard) dans le brouillon en
+  // mémoire, pour la séance en cours — voir commentaire sur state.pointageDraft.
+  function saveDraftFromRow(row) {
+    if (state.pointageSessionId === 'new') return;
+    const membreId = row.dataset.membre;
+    const active = row.querySelector('.status-btn.active');
+    const bucket = state.pointageDraft[state.pointageSessionId] || (state.pointageDraft[state.pointageSessionId] = {});
+    if (active) bucket[membreId] = { statut: active.dataset.statut, retard: row.dataset.retard === 'true' };
+    else delete bucket[membreId];
+  }
 
   document.querySelectorAll('.status-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -320,6 +342,7 @@ function attachPointageEvents() {
       if (onlyOneBtn && wasActive) {
         row.dataset.retard = 'false';
         row.querySelector('.member-late-badge')?.remove();
+        saveDraftFromRow(row);
         return;
       }
       btn.classList.add('active');
@@ -333,6 +356,7 @@ function attachPointageEvents() {
         row.dataset.retard = 'false';
         row.querySelector('.member-late-badge')?.remove();
       }
+      saveDraftFromRow(row);
     });
   });
 
@@ -397,6 +421,7 @@ function attachPointageEvents() {
         state.pointageLieu = sessionAttendanceLieu(session);
         state.pointageSessionId = 'new';
         d.sessions = d.sessions.filter(item => item.id !== sessionId);
+        delete state.pointageDraft[sessionId];
         await saveData();
         render();
       }
@@ -404,6 +429,7 @@ function attachPointageEvents() {
       return;
     }
     d.pointages = pointagesToSave;
+    delete state.pointageDraft[sessionId];
     session.attendanceFingerprint = fingerprint;
     const syncResult = await saveData({ waitForSync: true });
     if (syncResult === 'duplicate-attendance') {
