@@ -87,6 +87,26 @@ function isPriorityProgram(programme, categorie) {
   return prio.some(c => normaliseCategorie(c) === categorieNormalisee);
 }
 
+function memberCategoryAt(member, sessionOrDate) {
+  if (!member) return '';
+  const session = sessionOrDate && typeof sessionOrDate === 'object' ? sessionOrDate : null;
+  const sessionDate = session ? String(session.date || '') : String(sessionOrDate || '');
+  const sessionStart = session && session.heureDebut ? Date.parse(session.heureDebut) : NaN;
+  const changes = (Array.isArray(member.categorieHistorique) ? member.categorieHistorique : [])
+    .map((change, index) => ({ change, index }))
+    .filter(({ change }) => change && typeof change.dateEffet === 'string' && change.categorieAvant !== undefined)
+    .sort((a, b) => b.change.dateEffet.localeCompare(a.change.dateEffet) || b.index - a.index);
+  let categorie = member.categorie || '';
+  changes.forEach(({ change }) => {
+    const changeTime = Date.parse(change.dateEffet);
+    const beforeChange = Number.isFinite(sessionStart) && Number.isFinite(changeTime)
+      ? sessionStart < changeTime
+      : sessionDate < change.dateEffet.slice(0, 10);
+    if (beforeChange) categorie = change.categorieAvant || '';
+  });
+  return categorie;
+}
+
 // Un membre "Ponctuel (AP)" est intégré définitivement à la base dès qu'il a été
 // pointé (présent ou absent) à plus de 6 séances réparties sur au moins 3 programmes.
 function checkApPromotion(data, membreId) {
@@ -113,11 +133,10 @@ function memberStats(data, membreId, yearFilter) {
     let sessions = data.sessions.filter(s => s.programmeId === p.id);
     if (yearFilter !== 'toutes') sessions = sessions.filter(s => periodMatches(s.date, yearFilter));
     const sessionIds = sessions.map(s => s.id);
+    const sessionById = new Map(sessions.map(session => [session.id, session]));
     let pts = data.pointages.filter(pt => pt.membreId === membreId && sessionIds.includes(pt.sessionId));
-    // Une absence sur un programme non prioritaire pour la catégorie du
-    // membre n'est pas comptabilisée — comme si le membre n'avait pas été
-    // pointé sur cette séance. Une présence compte toujours normalement.
-    pts = pts.filter(pt => pt.statut === 'present' || isPriorityProgram(p, m.categorie));
+    pts = pts.filter(pt => pt.statut === 'present'
+      || isPriorityProgram(p, memberCategoryAt(m, sessionById.get(pt.sessionId))));
     const present = pts.filter(pt => pt.statut === 'present').length;
     const absent = pts.filter(pt => pt.statut === 'absent').length;
     const total = present + absent;
@@ -139,11 +158,13 @@ function programStats(data, progId, yearFilter) {
   const programme = data.programmes.find(p => p.id === progId);
   const sessions = data.sessions.filter(s => s.programmeId === progId && periodMatches(s.date, yearFilter));
   const sessionIds = sessions.map(s => s.id);
+  const sessionById = new Map(sessions.map(session => [session.id, session]));
+  const membreById = new Map(data.membres.map(member => [member.id, member]));
   let pts = data.pointages.filter(p => sessionIds.includes(p.sessionId));
   pts = pts.filter(p => {
     if (p.statut === 'present') return true;
-    const mem = data.membres.find(m => m.id === p.membreId);
-    return isPriorityProgram(programme, mem && mem.categorie);
+    const mem = membreById.get(p.membreId);
+    return isPriorityProgram(programme, memberCategoryAt(mem, sessionById.get(p.sessionId)));
   });
   const present = pts.filter(p => p.statut === 'present').length;
   const total = pts.length;
@@ -166,7 +187,7 @@ function consecutiveAbsenceStreak(data, membreId, progId) {
     const pt = data.pointages.find(p => p.sessionId === s.id && p.membreId === membreId);
     if (!pt) return;
     if (pt.statut === 'absent') {
-      if (!isPriorityProgram(programme, m && m.categorie)) return; // absence non comptabilisée pour ce membre
+      if (!isPriorityProgram(programme, memberCategoryAt(m, s))) return; // absence non comptabilisée pour ce membre
       streak++; lastDate = s.date;
     }
     else { streak = 0; lastDate = null; }
@@ -195,7 +216,7 @@ function sessionStats(data, sessionId) {
   pts = pts.filter(p => {
     if (p.statut === 'present') return true;
     const mem = data.membres.find(m => m.id === p.membreId);
-    return isPriorityProgram(programme, mem && mem.categorie);
+    return isPriorityProgram(programme, memberCategoryAt(mem, session));
   });
   const present = pts.filter(p => p.statut === 'present').length;
   const total = pts.length;
@@ -218,7 +239,7 @@ function scopedStats(data, progFilter, yearFilter) {
     const sess = sessionById.get(p.sessionId);
     const programme = sess && data.programmes.find(pr => pr.id === sess.programmeId);
     const mem = data.membres.find(m => m.id === p.membreId);
-    return isPriorityProgram(programme, mem && mem.categorie);
+    return isPriorityProgram(programme, memberCategoryAt(mem, sess));
   });
   const present = pts.filter(p => p.statut === 'present').length;
   const tauxPresence = pts.length ? Math.round((present / pts.length) * 100) : 0;

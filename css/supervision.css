@@ -13,6 +13,8 @@
 .supervision-venue-result span{ color:var(--emerald-dim); font-size:18px; font-weight:700; }
 .supervision-venue-result small,.supervision-caution{ color:var(--ink-faint); font-size:12px; line-height:1.55; }
 .supervision-caution{ margin:0; }
+.supervision-coverage-context{ display:block; margin-top:3px; color:var(--ink-faint); font-size:11px; }
+.supervision-coverage-incomplete td:last-child{ color:var(--terracotta-dim); font-weight:700; }
 .table-wrap{ overflow-x:auto; }
 
 @media (max-width:600px){

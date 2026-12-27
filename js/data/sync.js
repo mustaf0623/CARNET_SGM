@@ -182,7 +182,7 @@ async function pullFromSupabase() {
     .find(result => result.error);
   if (queryError) throw queryError.error;
   const programmes = (progRes.data || []).map(r => ({ id: r.id, nom: r.nom, prioriteCategories: r.priorite_categories || [] }));
-  const membres = (memRes.data || []).map(r => ({ id: r.id, nom: r.nom, prenom: r.prenom, sexe: r.sexe, categorie: r.categorie || '', programmeIds: r.programme_ids || [], allProgrammes: !!r.all_programmes, ap: !!r.ap, extra: r.extra || {} }));
+  const membres = (memRes.data || []).map(r => ({ id: r.id, nom: r.nom, prenom: r.prenom, sexe: r.sexe, categorie: r.categorie || '', categorieHistorique: r.categorie_historique || [], programmeIds: r.programme_ids || [], allProgrammes: !!r.all_programmes, ap: !!r.ap, extra: r.extra || {} }));
   const sessions = (sessRes.data || []).map(r => ({
     id: r.id, programmeId: r.programme_id, date: r.date, label: r.label,
     lieu: r.lieu || '', heureDebut: r.heure_debut || '', heureFin: r.heure_fin || '',
@@ -395,7 +395,7 @@ async function pushToSupabase() {
   syncing = true;
   try {
     snapshotMaps.programmes = await syncTable('programmes', state.data.programmes, p => ({ id: p.id, nom: p.nom, priorite_categories: p.prioriteCategories || [] }), snapshotMaps.programmes);
-    snapshotMaps.membres = await syncTable('membres', state.data.membres, m => ({ id: m.id, nom: m.nom, prenom: m.prenom, sexe: m.sexe, categorie: m.categorie || '', programme_ids: m.programmeIds || [], all_programmes: !!m.allProgrammes, ap: !!m.ap, extra: m.extra || {} }), snapshotMaps.membres);
+    snapshotMaps.membres = await syncTable('membres', state.data.membres, m => ({ id: m.id, nom: m.nom, prenom: m.prenom, sexe: m.sexe, categorie: m.categorie || '', categorie_historique: m.categorieHistorique || [], programme_ids: m.programmeIds || [], all_programmes: !!m.allProgrammes, ap: !!m.ap, extra: m.extra || {} }), snapshotMaps.membres);
     snapshotMaps.sessions = await syncTable('sessions', state.data.sessions, s => ({
       id: s.id, programme_id: s.programmeId, date: s.date,
       label: s.label || s.lieu || 'Séance', lieu: s.lieu || '',

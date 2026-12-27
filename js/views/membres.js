@@ -728,8 +728,8 @@ function attachMembresEvents() {
       });
     }
     const membre = ap
-      ? { id: uid(), nom, prenom, sexe, categorie, programmeIds: [], allProgrammes: true, ap: true, extra }
-      : { id: uid(), nom, prenom, sexe, categorie, programmeIds: [], allProgrammes: true, ap: false, extra };
+      ? { id: uid(), nom, prenom, sexe, categorie, categorieHistorique: [], programmeIds: [], allProgrammes: true, ap: true, extra }
+      : { id: uid(), nom, prenom, sexe, categorie, categorieHistorique: [], programmeIds: [], allProgrammes: true, ap: false, extra };
     const addMember = async () => {
       d.membres.push(membre);
       await saveData();

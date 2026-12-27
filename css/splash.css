@@ -11,7 +11,11 @@
 
 /* ---- Aurore d'encre : grandes taches de couleur qui diffusent lentement
    en arrière-plan, comme de l'encre qui se répand dans l'eau ---- */
-.splash-aurora{ position:absolute; inset:0; z-index:0; }
+.splash-aurora{
+  position:absolute; inset:0; z-index:0;
+  transform:translate3d(var(--splash-shift-x, 0),var(--splash-shift-y, 0),0);
+  transition:transform 0.35s ease-out;
+}
 .splash-aurora span{
   position:absolute; border-radius:50%; filter:blur(60px); opacity:0.35;
   animation:auroraDrift 14s ease-in-out infinite;
@@ -63,56 +67,58 @@
   100%{ transform:translateY(-380px) scale(1); opacity:0; }
 }
 
-/* ---- Icône : apparition en pop, puis légère respiration continue,
-   et le trait d'encre sous le stylo se "dessine" comme s'il venait d'être
-   écrit (stroke-dasharray). ---- */
-.splash-mark{
-  position:relative; z-index:2;
-  width:88px;height:88px;border-radius:22px;
-  background:linear-gradient(155deg, var(--emerald) 0%, var(--emerald-dim) 100%);
-  display:flex;align-items:center;justify-content:center;
-  box-shadow:0 20px 46px -14px rgba(15,158,110,0.55);
-  animation:splashPop 0.1s cubic-bezier(.2,.8,.3,1) both,
-            splashBreathe 2.9s 1.1s ease-in-out infinite;
+/* ---- Le stylo signe les deux lignes, sans être enfermé dans une icône. ---- */
+.splash-copy{
+  position:relative; z-index:2; display:flex; flex-direction:column; align-items:center;
+  width:min(440px, 92vw);
 }
-.splash-mark svg{ width:44px;height:44px; overflow:visible; }
-@keyframes splashPop{ from{opacity:0; transform:scale(0.7);} to{opacity:1; transform:scale(1);} }
-@keyframes splashBreathe{
-  0%,100%{ box-shadow:0 20px 46px -14px rgba(15,158,110,0.55); transform:scale(1); }
-  50%{ box-shadow:0 22px 54px -12px rgba(15,158,110,0.75); transform:scale(1.035); }
+.splash-pen{
+  position:absolute; z-index:3; width:52px; height:52px; opacity:0;
+  filter:drop-shadow(0 4px 5px rgba(0,0,0,0.38));
+  animation:penWrites 1.85s linear both;
 }
-.pen-body, .pen-glint{ animation:splashPop 0.5s 0.05s cubic-bezier(.2,.8,.3,1) both; }
-.pen-ink{
-  stroke-dasharray:20; stroke-dashoffset:20;
-  animation:inkWrite 0.6s 0.45s cubic-bezier(.3,.7,.3,1) forwards;
+@keyframes penWrites{
+  0%{ left:20%; top:-34px; opacity:0; transform:rotate(-30deg) scale(.75); }
+  4.3%{ left:20%; top:-7px; opacity:1; transform:rotate(0) scale(1); animation-timing-function:steps(10, end); }
+  35.7%{ left:80%; top:-7px; opacity:1; transform:rotate(0) scale(1); }
+  36.8%{ left:80%; top:-7px; opacity:0; transform:rotate(0) scale(1); }
+  37.8%{ left:16%; top:42px; opacity:0; transform:rotate(-16deg) scale(1); }
+  38%{ left:16%; top:42px; opacity:1; transform:rotate(0) scale(1); animation-timing-function:steps(25, end); }
+  91.9%{ left:84%; top:42px; opacity:1; transform:rotate(0) scale(1); }
+  100%{ left:84%; top:42px; opacity:1; transform:rotate(0) scale(1); }
 }
-@keyframes inkWrite{ to{ stroke-dashoffset:0; } }
-
 .splash-title{
-  position:relative; z-index:2; overflow:hidden;
-  font-family:'Fraunces',serif; font-weight:600; font-size:30px; color:var(--cover-ink);
-  margin-top:22px; letter-spacing:-0.01em;
-  animation:splashRise 0.7s 0.15s cubic-bezier(.2,.8,.3,1) both;
+  position:relative; z-index:1; width:100%; margin:0; text-align:center; white-space:nowrap;
+  font-family:'Caveat',cursive; font-weight:600; font-size:clamp(48px, 14vw, 58px);
+  line-height:1; color:var(--cover-ink); clip-path:inset(0 100% 0 0);
+  animation:writeTitle 0.58s steps(10, end) 0.08s both;
 }
-.splash-title::after{
-  content:''; position:absolute; inset:0; left:-60%; width:40%;
-  background:linear-gradient(100deg, transparent, rgba(169,121,30,0.55), transparent);
-  animation:splashShine 0.5s 0.8s ease-out both;
+@keyframes writeTitle{
+  from{ clip-path:inset(0 100% 0 0); }
+  to{ clip-path:inset(0 0 0 0); }
 }
-@keyframes splashShine{ to{ left:120%; } }
 .splash-sub{
-  position:relative; z-index:2;
-  font-family:'IBM Plex Mono', monospace; font-size:11.5px; letter-spacing:0.16em; text-transform:uppercase;
-  color:var(--gold); margin-top:10px;
-  animation:splashRise 0.7s 0.28s cubic-bezier(.2,.8,.3,1) both;
+  position:relative; z-index:1; width:100%; margin-top:2px; text-align:center; white-space:nowrap;
+  font-family:'Caveat',cursive; font-weight:500; font-size:clamp(26px, 7.5vw, 32px);
+  line-height:1.15; color:var(--gold);
+  clip-path:inset(0 100% 0 0);
+  animation:writeSubtitle 1s steps(25, end) 0.7s both;
 }
-@keyframes splashRise{ from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:none;} }
-.splash-bar{ position:relative; z-index:2; width:120px; height:2px; background:var(--cover-line-strong); margin-top:26px; border-radius:2px; overflow:hidden; }
-.splash-bar-fill{ position:relative; height:100%; width:0%; background:var(--emerald); animation:splashLoad 0.9s 0.3s cubic-bezier(.3,.6,.4,1) forwards; }
+@keyframes writeSubtitle{
+  from{ clip-path:inset(0 100% 0 0); }
+  to{ clip-path:inset(0 0 0 0); }
+}
+.splash-bar{ position:relative; z-index:2; width:96px; height:2px; background:var(--cover-line-strong); margin-top:18px; border-radius:2px; overflow:hidden; }
+.splash-bar-fill{ position:relative; height:100%; width:34%; background:var(--emerald); animation:splashLoad 1.1s 0.3s ease-in-out infinite alternate; }
 .splash-bar-fill::after{
   content:''; position:absolute; inset:0;
   background:linear-gradient(90deg, transparent, rgba(241,236,222,0.6), transparent);
-  animation:splashBarShine 0.9s 0.3s ease-out infinite;
+  animation:splashBarShine 1.1s ease-out infinite;
 }
-@keyframes splashLoad{ to{ width:100%; } }
+@keyframes splashLoad{ to{ transform:translateX(194%); } }
 @keyframes splashBarShine{ from{ transform:translateX(-120px);} to{ transform:translateX(120px);} }
+@media (prefers-reduced-motion: reduce){
+  .splash-pen{ display:none; }
+  .splash-title,.splash-sub{ clip-path:none; animation:none; }
+  .splash-bar{ display:none; }
+}

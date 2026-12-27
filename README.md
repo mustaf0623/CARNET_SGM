@@ -57,6 +57,8 @@ prise dès qu'on est en ligne, avec repli sur le cache hors-ligne.
 Après une modification du schéma Supabase, réexécuter `supabase-setup.sql` dans le SQL Editor
 du projet avant de déployer l'application. Le script est rejouable et ajoute notamment la
 protection contre l'enregistrement de deux pointages identiques pour une même séance.
+Les changements de catégorie sont historisés avec leur date d'effet; les analyses d'une séance
+utilisent la catégorie en vigueur au début de cette séance.
 Pour protéger aussi la table des membres côté base, exécuter une fois
 `supabase-member-duplicate-guard.sql` dans le SQL Editor après `supabase-setup.sql`. Le trigger
 bloque une écriture si le prénom ressemble au prénom et le nom au nom (seuil de 0,55 pour chacun,

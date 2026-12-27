@@ -93,14 +93,20 @@ function attachMemberDetailModal() {
       && isPriorityProgram(programme, previousCategory) !== isPriorityProgram(programme, nextCategory)
     );
     const impact = affectedPrograms.length
-      ? 'Les absences passées et futures seront désormais comptées différemment dans les programmes suivants : '
+      ? 'À partir de ce changement, les absences seront comptées selon la nouvelle catégorie dans les programmes suivants : '
         + affectedPrograms.map(programme => programme.nom).join(', ')
-        + '. Les statistiques et rapports seront recalculés.'
-      : 'Aucun programme actuellement associé à ce membre ne définit de priorité par catégorie : ce changement ne modifie donc pas le calcul actuel des absences.';
+        + '. Les séances antérieures conserveront l’ancienne catégorie.'
+      : 'Aucun programme actuellement associé à ce membre ne définit de priorité par catégorie : le taux d’absence ne changera pas. Les séances antérieures conserveront néanmoins l’ancienne catégorie dans les analyses.';
     openConfirm(
       'Confirmer le changement de catégorie ?',
       impact + ' Aucun pointage ne sera modifié ou supprimé.',
       async () => {
+        m.categorieHistorique = Array.isArray(m.categorieHistorique) ? m.categorieHistorique : [];
+        m.categorieHistorique.push({
+          dateEffet: new Date().toISOString(),
+          categorieAvant: previousCategory,
+          categorieApres: nextCategory,
+        });
         m.categorie = nextCategory;
         await saveData();
         showToast('Catégorie du membre mise à jour');

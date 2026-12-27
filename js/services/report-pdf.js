@@ -52,7 +52,7 @@ function buildReportDoc(scope, yearFilter, sessionId) {
     const programme = d.programmes.find(p => p.id === session.programmeId);
     const pointagesSession = d.pointages.filter(p => p.sessionId === session.id);
     const membresProgramme = d.membres.filter(m => memberInProgramme(m, session.programmeId));
-    const membresPrioritaires = membresProgramme.filter(m => isPriorityProgram(programme, m.categorie));
+    const membresPrioritaires = membresProgramme.filter(m => isPriorityProgram(programme, memberCategoryAt(m, session)));
     const membreIdsPrioritaires = new Set(membresPrioritaires.map(m => m.id));
     const pointagesValides = pointagesSession.filter(p => p.statut === 'present' || p.statut === 'absent');
     const pointagesPrioritaires = pointagesValides.filter(p => membreIdsPrioritaires.has(p.membreId));
@@ -62,14 +62,14 @@ function buildReportDoc(scope, yearFilter, sessionId) {
       .map(p => p.membreId));
     const membresSession = membresProgramme.filter(m => {
       const statut = statutParMembre.get(m.id);
-      return statut === 'present' || (statut === 'absent' && isPriorityProgram(programme, m.categorie));
+      return statut === 'present' || (statut === 'absent' && isPriorityProgram(programme, memberCategoryAt(m, session)));
     });
     const statutOf = (membreId) => statutParMembre.get(membreId) || null;
     const present = pointagesPrioritaires.filter(p => p.statut === 'present').length;
     const absent = pointagesPrioritaires.filter(p => p.statut === 'absent').length;
     const total = present + absent;
     const taux = total ? Math.round((present / total) * 100) : 0;
-    const membresNonPrioritaires = membresProgramme.filter(m => !isPriorityProgram(programme, m.categorie));
+    const membresNonPrioritaires = membresProgramme.filter(m => !isPriorityProgram(programme, memberCategoryAt(m, session)));
     const presentsNonPrioritaires = membresNonPrioritaires.filter(m => statutParMembre.get(m.id) === 'present').length;
     const tauxNonPrioritaires = membresNonPrioritaires.length
       ? Math.round((presentsNonPrioritaires / membresNonPrioritaires.length) * 100)

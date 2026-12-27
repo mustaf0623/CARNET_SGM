@@ -13,7 +13,7 @@ function supervisionPointages(data, session) {
     if (pointage.sessionId !== session.id) return false;
     if (pointage.statut === 'present') return true;
     const membre = data.membres.find(item => item.id === pointage.membreId);
-    return pointage.statut === 'absent' && isPriorityProgram(programme, membre && membre.categorie);
+    return pointage.statut === 'absent' && isPriorityProgram(programme, memberCategoryAt(membre, session));
   });
 }
 
@@ -21,6 +21,40 @@ function supervisionRate(rows) {
   const total = rows.reduce((count, row) => count + row.total, 0);
   const present = rows.reduce((count, row) => count + row.present, 0);
   return { present, total, rate: total ? Math.round((present / total) * 100) : 0 };
+}
+
+function supervisionCoverage(data, sessions) {
+  const pointagesBySession = new Map();
+  data.pointages.forEach(pointage => {
+    if (pointage.statut !== 'present' && pointage.statut !== 'absent') return;
+    if (!pointagesBySession.has(pointage.sessionId)) pointagesBySession.set(pointage.sessionId, new Set());
+    pointagesBySession.get(pointage.sessionId).add(pointage.membreId);
+  });
+
+  const rows = sessions.map(session => {
+    const programme = data.programmes.find(item => item.id === session.programmeId);
+    const expectedMembers = new Set(data.membres
+      .filter(member => !member.ap
+        && memberInProgramme(member, session.programmeId)
+        && isPriorityProgram(programme, memberCategoryAt(member, session)))
+      .map(member => member.id));
+    const pointagedMembers = pointagesBySession.get(session.id) || new Set();
+    const recorded = Array.from(pointagedMembers).filter(memberId => expectedMembers.has(memberId)).length;
+    const expected = expectedMembers.size;
+    return {
+      session, expected, recorded, missing: expected - recorded,
+      rate: expected ? Math.round((recorded / expected) * 100) : null,
+    };
+  });
+  const expected = rows.reduce((total, row) => total + row.expected, 0);
+  const recorded = rows.reduce((total, row) => total + row.recorded, 0);
+  return {
+    rows,
+    expected,
+    recorded,
+    incompleteSessions: rows.filter(row => row.missing > 0).length,
+    rate: expected ? Math.round((recorded / expected) * 100) : null,
+  };
 }
 
 function supervisionBreakdowns(data, sessions) {
@@ -42,7 +76,8 @@ function supervisionBreakdowns(data, sessions) {
       if (pointage.statut !== 'present' && pointage.statut !== 'absent') return;
       const membre = data.membres.find(item => item.id === pointage.membreId);
       if (!membre) return;
-      const category = normaliseCategorie(membre.categorie) || String(membre.categorie || '').trim() || 'Non définie';
+      const sessionCategory = memberCategoryAt(membre, session);
+      const category = normaliseCategorie(sessionCategory) || String(sessionCategory || '').trim() || 'Non définie';
       const categoryEntry = categories.get(category) || { present: 0, total: 0 };
       categoryEntry.total++;
       if (pointage.statut === 'present') categoryEntry.present++;
@@ -163,6 +198,7 @@ function renderSupervision() {
   const year = state.supervisionYearFilter || 'toutes';
   const sessions = supervisionSessions(d, programmeId, year);
   const overall = supervisionRate(sessions.map(session => sessionStats(d, session.id)));
+  const coverage = supervisionCoverage(d, sessions);
   const breakdowns = supervisionBreakdowns(d, sessions);
   const activityMembers = d.membres.filter(member => {
     if (programmeId !== 'global') return memberInProgramme(member, programmeId);
@@ -193,6 +229,19 @@ function renderSupervision() {
     )).join('');
   const yearOptions = [`<option value="toutes" ${year === 'toutes' ? 'selected' : ''}>Toutes les années</option>`]
     .concat(years.map(item => `<option value="${item}" ${year === item ? 'selected' : ''}>${item}</option>`)).join('');
+  const coverageRows = coverage.rows.slice().sort((a, b) => b.session.date.localeCompare(a.session.date)).slice(0, 12)
+    .map(row => {
+      const programme = d.programmes.find(item => item.id === row.session.programmeId);
+      const programmeName = programme ? programme.nom : 'Programme supprimé';
+      const location = sessionLieu(row.session).trim() || 'Lieu non renseigné';
+      return `<tr class="${row.missing ? 'supervision-coverage-incomplete' : ''}">
+        <td>${escapeHtml(fmtDate(row.session.date))}</td>
+        <td>${escapeHtml(programmeName)}<small class="supervision-coverage-context">${escapeHtml(location)}</small></td>
+        <td>${row.recorded}/${row.expected}</td>
+        <td>${row.expected ? row.missing : '—'}</td>
+        <td>${row.rate === null ? '—' : row.rate + '%'}</td>
+      </tr>`;
+    }).join('');
   const categoryRows = breakdowns.categories.map(category => {
     const rate = category.total ? Math.round((category.present / category.total) * 100) : 0;
     return `<div class="ledger-row">
@@ -265,7 +314,23 @@ function renderSupervision() {
       ${statCard('Taux de présence', overall.rate + '%', `${overall.present} présences sur ${overall.total} pointages`, 'stat-emerald')}
       ${statCard('Séances analysées', sessions.length, year === 'toutes' ? 'toutes années' : year, 'stat-gold')}
       ${statCard('Lieux observés', breakdowns.places.length, 'lieux distincts', 'stat-emerald')}
-      ${statCard('Catégories observées', breakdowns.categories.length, 'catégories de membres', 'stat-gold')}
+      ${statCard(
+        'Couverture du pointage',
+        coverage.rate === null ? '—' : coverage.rate + '%',
+        coverage.expected
+          ? `${coverage.recorded}/${coverage.expected} statuts · ${coverage.incompleteSessions} séance(s) incomplète(s)`
+          : sessions.length ? 'Aucun membre attendu pour cette période' : 'Aucune séance pour cette période',
+        'stat-gold'
+      )}
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <h3 class="card-title">Couverture par séance</h3>
+      <div class="card-sub">12 dernières séances de la période sélectionnée. La couverture mesure la part des statuts Présent ou Absent enregistrés pour les membres attendus.</div>
+      <div class="table-wrap"><table class="data-table">
+        <thead><tr><th>Séance</th><th>Programme / lieu</th><th>Pointés / attendus</th><th>À renseigner</th><th>Couverture</th></tr></thead>
+        <tbody>${coverageRows || '<tr><td colspan="5">Aucune séance pour cette période.</td></tr>'}</tbody>
+      </table></div>
+      <p class="supervision-caution" style="margin-top:10px;">Un membre attendu est un membre permanent actuellement inscrit au programme et relevant, à la date de la séance, de ses catégories prioritaires si elles sont définies. Les participants ponctuels (AP) sont exclus. En mode rapide, les membres non cochés sont enregistrés absents par défaut : une couverture de 100 % ne garantit donc pas que chaque absence a été vérifiée. Les changements de catégorie sont historisés; l’historique des inscriptions au programme ne l’est pas, les séances passées utilisent donc les inscriptions actuelles.</p>
     </div>
     <div class="grid grid-2">
       <div class="card">
@@ -290,7 +355,7 @@ function renderSupervision() {
       </div>
       <div class="card">
         <h3 class="card-title">Membres par statut d’activité</h3>
-        <div class="card-sub">Effectifs par catégorie, selon le programme sélectionné ; indépendants de la période des séances.</div>
+        <div class="card-sub">Effectifs par catégorie actuelle, selon le programme sélectionné ; indépendants de la période des séances.</div>
         <div class="table-wrap"><table class="data-table">
           <thead><tr><th>Catégorie</th><th>Actif</th><th>Moyen</th><th>Pas du tout</th><th>Non renseigné</th><th>Total</th></tr></thead>
           <tbody>${activityRows || '<tr><td colspan="6">Aucun membre pour ce programme.</td></tr>'}</tbody>

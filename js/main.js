@@ -119,10 +119,30 @@ async function showCachedAccountOffline(localData, account) {
   }
 }
 
+function setupSplashMotion() {
+  const splash = document.getElementById('splash');
+  if (!splash || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  splash.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse') return;
+    const bounds = splash.getBoundingClientRect();
+    const shiftX = ((event.clientX - bounds.left) / bounds.width - 0.5) * 10;
+    const shiftY = ((event.clientY - bounds.top) / bounds.height - 0.5) * 10;
+    splash.style.setProperty('--splash-shift-x', shiftX.toFixed(1) + 'px');
+    splash.style.setProperty('--splash-shift-y', shiftY.toFixed(1) + 'px');
+  });
+  splash.addEventListener('pointerleave', () => {
+    splash.style.setProperty('--splash-shift-x', '0px');
+    splash.style.setProperty('--splash-shift-y', '0px');
+  });
+}
+
 document.getElementById('syncBtn').addEventListener('click', () => reconcileSync(true));
 
 (async function init() {
-  const minSplash = new Promise(res => setTimeout(res, 1250));
+  setupSplashMotion();
+  const splashDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1250 : 2500;
+  const minSplash = new Promise(res => setTimeout(res, splashDuration));
   const localData = await loadData(); // toujours essayé en premier, indépendamment de Supabase
   // La liste des actions locales pas encore envoyées (snapshots de la
   // dernière synchro connue) doit être restaurée dès maintenant, quel que

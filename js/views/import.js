@@ -507,7 +507,7 @@ async function confirmImport() {
       blockedRows.add(rowIndex);
       return;
     }
-    d.membres.push({ id: uid(), nom: member.nom, prenom: member.prenom, sexe: member.sexe, categorie: member.categorie, programmeIds: [], allProgrammes: true, extra: member.extra });
+    d.membres.push({ id: uid(), nom: member.nom, prenom: member.prenom, sexe: member.sexe, categorie: member.categorie, categorieHistorique: [], programmeIds: [], allProgrammes: true, extra: member.extra });
     created++;
   });
 

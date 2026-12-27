@@ -39,10 +39,12 @@ function renderPointage() {
       presencesParMembre.set(pointage.membreId, (presencesParMembre.get(pointage.membreId) || 0) + 1);
     }
   });
+  const sessionForCategory = selectedSession || { date: state.pointageDate };
   const membres = d.membres
     .filter(m => memberInProgramme(m, state.pointageProgId))
     .sort((a, b) => {
-      const priorityDifference = Number(isPriorityProgram(prog, b.categorie)) - Number(isPriorityProgram(prog, a.categorie));
+      const priorityDifference = Number(isPriorityProgram(prog, memberCategoryAt(b, sessionForCategory)))
+        - Number(isPriorityProgram(prog, memberCategoryAt(a, sessionForCategory)));
       if (priorityDifference) return priorityDifference;
       const attendanceDifference = (presencesParMembre.get(b.id) || 0) - (presencesParMembre.get(a.id) || 0);
       if (attendanceDifference) return attendanceDifference;
@@ -115,7 +117,14 @@ function renderPointage() {
       <div id="memberList">
         ${membres.length ? membres.map(m => {
           const pointage = currentPointages[m.id];
-          return memberRow(m, pointage ? pointage.statut : undefined, state.pointageFastMode, !canMarkAttendance, !!(pointage && pointage.retard));
+          return memberRow(
+            m,
+            pointage ? pointage.statut : undefined,
+            state.pointageFastMode,
+            !canMarkAttendance,
+            !!(pointage && pointage.retard),
+            memberCategoryAt(m, selectedSession || { date: state.pointageDate })
+          );
         }).join('') : emptyRow('Aucun membre inscrit à ce programme.')}
         ${membres.length ? '<div id="memberSearchEmpty" class="pointage-search-empty" hidden>Aucun membre ou catégorie ne correspond à cette recherche.</div>' : ''}
       </div>
@@ -133,7 +142,7 @@ function sessionOptionsByYear(sessions, selectedId) {
     `<optgroup label="${y}">${byYear[y].map(s => `<option value="${s.id}" ${s.id === selectedId ? 'selected' : ''}>${fmtDate(s.date)} — ${escapeHtml(sessionLieu(s))}</option>`).join('')}</optgroup>`
   ).join('');
 }
-function memberRow(m, statut, fastMode, disabled, retard = false) {
+function memberRow(m, statut, fastMode, disabled, retard = false, categoryAtSession = m.categorie) {
   // En mode rapide, un membre pas encore pointé pour cette séance démarre
   // "absent" par défaut : il suffit de cocher les présents. Un statut déjà
   // enregistré (present/absent) est toujours
@@ -148,8 +157,8 @@ function memberRow(m, statut, fastMode, disabled, retard = false) {
       <button class="status-btn absent ${statut === 'absent' ? 'active' : ''}" data-statut="absent" ${disabled ? 'disabled' : ''}>Absent</button>
     </div>`;
   const sex = m.sexe === 'H' ? 'Homme' : 'Femme';
-  const category = m.categorie && normaliseCategorie(m.categorie) !== normaliseCategorie(sex) ? m.categorie : '';
-  const searchText = [m.prenom, m.nom, m.categorie, sex, m.ap ? 'AP ponctuel' : ''].filter(Boolean).join(' ');
+  const category = categoryAtSession && normaliseCategorie(categoryAtSession) !== normaliseCategorie(sex) ? categoryAtSession : '';
+  const searchText = [m.prenom, m.nom, categoryAtSession, sex, m.ap ? 'AP ponctuel' : ''].filter(Boolean).join(' ');
   return `<div class="member-row" data-membre="${m.id}" data-search="${escapeHtml(searchText)}" data-retard="${retard ? 'true' : 'false'}">
     <div class="member-avatar">${initials(m.nom, m.prenom)}</div>
     <div class="member-info">
