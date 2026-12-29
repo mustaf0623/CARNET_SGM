@@ -513,7 +513,7 @@ function renderSupervision() {
       <p class="supervision-caution" style="margin-top:10px;">Un membre attendu est un membre permanent actuellement inscrit au programme et relevant, à la date de la séance, de ses catégories prioritaires si elles sont définies. Les participants ponctuels (AP) sont exclus. En mode rapide, les membres non cochés sont enregistrés absents par défaut : une couverture de 100 % ne garantit donc pas que chaque absence a été vérifiée. Les changements de catégorie sont historisés; l’historique des inscriptions au programme ne l’est pas, les séances passées utilisent donc les inscriptions actuelles.</p>
     </div>
     <div class="card" style="margin-bottom:16px;">
-      <h3 class="card-title">Carte thermique — programme, heure et lieu</h3>
+      <h3 class="card-title">Heatmap analytique Programme, Heure et Lieu</h3>
       <div class="card-sub">Une carte par programme : les lignes montrent les lieux et les colonnes ses créneaux réels de début. Seuls les créneaux des séances avec pointages sont affichés. Les couleurs représentent le taux de présence; les alertes de début et de fin sont calculées sur les 5 séances précédentes du programme, sans tenir compte du lieu.</div>
       <div class="supervision-heatmap-legend">
         <span>0 %</span>
