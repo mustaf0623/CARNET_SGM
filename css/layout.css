@@ -87,8 +87,7 @@ nav.tabs{ display:flex; flex-direction:column; gap:3px; }
   .sidebar-panel .brand > div:not(.brand-mark),
   .sidebar-panel .sidebar-org,
   .sidebar-panel .user-chip > div:not(.avatar),
-  .sidebar-panel .edit-name-btn,
-  .sidebar-panel .signOutBtn span{
+  .sidebar-panel .edit-name-btn{
     max-width:0; overflow:hidden; white-space:nowrap;
     opacity:0; pointer-events:none;
     transition:max-width 0.22s ease, opacity 0.14s ease;
@@ -129,9 +128,28 @@ nav.tabs{ display:flex; flex-direction:column; gap:3px; }
   .sidebar-panel .user-chip{ justify-content:center; padding-left:0; padding-right:0; }
   .sidebar-panel:hover .user-chip,
   .sidebar-panel:focus-within .user-chip{ justify-content:flex-start; padding-left:6px; padding-right:6px; }
-  .sidebar-panel .signOutBtn{ justify-content:flex-start; width:100%; padding:2px 17px; }
+  .sidebar-panel .signOutBtn{
+    flex-direction:column; justify-content:center; gap:4px;
+    width:100%; min-height:44px; padding:6px 2px;
+    border:1px solid var(--cover-line); border-radius:8px;
+    background:var(--cover-surface); color:var(--cover-ink);
+    font-size:9px;
+  }
+  .sidebar-panel .signOutBtn span{
+    max-width:100%; overflow-wrap:anywhere; text-align:center;
+    white-space:normal; line-height:1.1;
+  }
   .sidebar-panel:hover .signOutBtn,
-  .sidebar-panel:focus-within .signOutBtn{ padding-left:12px; }
+  .sidebar-panel:focus-within .signOutBtn{
+    flex-direction:row; justify-content:flex-start; gap:10px;
+    min-height:0; padding:2px 12px;
+    border-color:transparent; border-radius:0;
+    background:none; color:var(--cover-ink-faint); font-size:11px;
+  }
+  .sidebar-panel:hover .signOutBtn span,
+  .sidebar-panel:focus-within .signOutBtn span{
+    max-width:180px; white-space:nowrap; text-align:left;
+  }
 }
 
 main{ flex:1; min-width:0; padding:34px 42px 60px; max-width:1180px; background:var(--paper); }
