@@ -30,7 +30,15 @@ async function clearLocalDataCache() {
 }
 
 async function startApp() {
+  if (authRecoveryMode) {
+    renderPasswordResetScreen();
+    return;
+  }
   const localData = await loadData();
+  if (authRecoveryMode) {
+    renderPasswordResetScreen();
+    return;
+  }
   let data = localData || emptyData();
   let remoteReady = false;
   if (sb && sbUser) {
@@ -162,6 +170,14 @@ document.getElementById('syncBtn').addEventListener('click', () => reconcileSync
       sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       sb.auth.onAuthStateChange((event, session) => {
         const newUser = session ? session.user : null;
+        if (handleSupabaseAuthEvent(event)) {
+          sbUser = newUser;
+          return;
+        }
+        if (authRecoveryMode) {
+          sbUser = newUser;
+          return;
+        }
         if (state.account && newUser && state.account.id !== newUser.id) state.account = null;
         sbUser = newUser;
       });
@@ -190,12 +206,20 @@ document.getElementById('syncBtn').addEventListener('click', () => reconcileSync
 
   await minSplash;
   document.getElementById('splash').classList.add('hide');
+  if (authRecoveryMode) {
+    renderPasswordResetScreen();
+    return;
+  }
 
   if (localData) {
     if (supabaseConfigured()) {
       const cachedAccount = cachedLastAccountAccess();
       if (cachedAccount) {
         await showCachedAccountOffline(localData, cachedAccount);
+        if (authRecoveryMode) {
+          renderPasswordResetScreen();
+          return;
+        }
         if (sb) {
           getSupabaseUser().then(async user => {
             if (!user) return;
@@ -223,6 +247,10 @@ document.getElementById('syncBtn').addEventListener('click', () => reconcileSync
         return;
       }
       sbUser = await getSupabaseUser();
+      if (authRecoveryMode) {
+        renderPasswordResetScreen();
+        return;
+      }
       if (!sbUser) {
         await clearLocalDataCache();
         renderAuthScreen();
@@ -261,6 +289,10 @@ document.getElementById('syncBtn').addEventListener('click', () => reconcileSync
   // connexion et chargement des données — mais avec un délai borné
   // (getSupabaseUser), pour ne jamais rester bloqué indéfiniment.
   if (sb) sbUser = await getSupabaseUser();
+  if (authRecoveryMode) {
+    renderPasswordResetScreen();
+    return;
+  }
   if (shouldForceAuthOnFirstLaunch || (sb && !sbUser)) {
     renderAuthScreen();
     return;
