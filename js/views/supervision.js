@@ -1,7 +1,6 @@
 /* js/views/supervision.js — Analyses descriptives de présence */
 
 const SUPERVISION_HOUR_HISTORY_SIZE = 5;
-const SUPERVISION_HOUR_DELAY_MINUTES = 30;
 
 function supervisionSessions(data, programmeId, year) {
   return data.sessions
@@ -285,7 +284,7 @@ function supervisionScheduleDeviations(data, selectedSessions, historySessions) 
       : supervisionMinutesAfter(actualEnd, usualEnd);
 
     if (startDelay !== null || endDelay !== null) comparableSessions++;
-    if (startDelay >= SUPERVISION_HOUR_DELAY_MINUTES || endDelay >= SUPERVISION_HOUR_DELAY_MINUTES) {
+    if (startDelay > 0 || endDelay > 0) {
       const programme = data.programmes.find(item => item.id === session.programmeId);
       rows.push({
         session,
@@ -411,8 +410,8 @@ function renderSupervision() {
       ? '—'
       : `<strong>${supervisionClockLabel(actual)}</strong>${usual === null ? '' : `<small class="supervision-coverage-context">Habituel : ${supervisionClockLabel(usual)}</small>`}`;
     const alerts = [];
-    if (row.startDelay >= SUPERVISION_HOUR_DELAY_MINUTES) alerts.push(`Début +${row.startDelay} min`);
-    if (row.endDelay >= SUPERVISION_HOUR_DELAY_MINUTES) alerts.push(`Fin +${row.endDelay} min`);
+    if (row.startDelay > 0) alerts.push(`Début +${row.startDelay} min`);
+    if (row.endDelay > 0) alerts.push(`Fin +${row.endDelay} min`);
     return `<tr>
       <td>${escapeHtml(fmtDate(row.session.date))}</td>
       <td>${escapeHtml(row.programmeName)}</td>
@@ -425,7 +424,7 @@ function renderSupervision() {
   const scheduleDeviationSummary = scheduleDeviations.rows.length
     ? `${scheduleDeviations.rows.length} séance(s) avec un décalage détecté sur ${scheduleDeviations.comparableSessions} séance(s) comparables.`
     : scheduleDeviations.comparableSessions
-      ? `Aucun décalage d’au moins ${SUPERVISION_HOUR_DELAY_MINUTES} minutes détecté sur ${scheduleDeviations.comparableSessions} séance(s) comparables.`
+      ? `Aucun début ou fin après l’horaire habituel détecté sur ${scheduleDeviations.comparableSessions} séance(s) comparables.`
       : 'Pas encore assez d’historique comparable pour établir les horaires habituels.';
   const signalText = !signal
     ? 'Au moins six séances sont nécessaires pour comparer les trois dernières aux trois précédentes.'
@@ -510,7 +509,7 @@ function renderSupervision() {
       </table></div>
       <p class="supervision-caution" style="margin-top:10px;">Les séances sans heure réelle de début (${hourHeatmap.sessionsWithoutStart}) ne figurent pas dans la carte.</p>
       <h3 class="card-title" style="margin-top:22px;">Signaux de décalage des horaires habituels</h3>
-      <div class="card-sub">Les heures habituelles de début et de fin sont apprises séparément pour chaque programme, sans tenir compte du lieu, à partir des 5 séances précédentes renseignées. Un signal apparaît à partir de ${SUPERVISION_HOUR_DELAY_MINUTES} minutes de retard. Le lieu reste affiché pour situer la séance; l’année filtre les séances signalées, pas leur historique.</div>
+      <div class="card-sub">Les heures habituelles de début et de fin sont apprises séparément pour chaque programme, sans tenir compte du lieu, à partir des 5 séances précédentes les plus récentes renseignées. Un signal apparaît dès que le début ou la fin dépasse l’heure habituelle, même légèrement. Le lieu reste affiché pour situer la séance; l’année filtre les séances signalées, pas leur historique.</div>
       <p class="supervision-signal ${scheduleDeviations.rows.length ? 'is-down' : ''}" style="margin-top:12px;">${escapeHtml(scheduleDeviationSummary)}</p>
       ${scheduleDeviationRows ? `<div class="table-wrap" style="margin-top:12px;"><table class="data-table">
         <thead><tr><th>Séance</th><th>Programme</th><th>Lieu</th><th>Début réel / habituel</th><th>Fin réelle / habituelle</th><th>Signal</th></tr></thead>
