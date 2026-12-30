@@ -91,35 +91,39 @@ function supervisionBreakdowns(data, sessions) {
   };
 }
 
-function supervisionHourHeatmap(data, sessions) {
+function supervisionHourHeatmap(data, sessions, scheduleDeviations) {
   const rows = new Map();
-  const hours = new Set();
   const memberIds = new Set(data.membres.map(member => member.id));
-  let sessionsWithoutStart = 0;
+  const deviationsBySession = new Map(scheduleDeviations.map(deviation => [deviation.session.id, deviation]));
 
   sessions.forEach(session => {
     const startMinutes = supervisionClockMinutes(session.heureDebut);
-    if (startMinutes === null) {
-      sessionsWithoutStart++;
-      return;
-    }
+    if (startMinutes === null) return;
+    const pointages = supervisionPointages(data, session).filter(pointage =>
+      (pointage.statut === 'present' || pointage.statut === 'absent')
+        && memberIds.has(pointage.membreId)
+    );
+    if (!pointages.length) return;
 
     const hour = Math.floor(startMinutes / 60);
     const place = sessionLieu(session).trim() || 'Lieu non renseigné';
     const key = `${session.programmeId}\u0000${place}`;
     const programme = data.programmes.find(item => item.id === session.programmeId);
     const row = rows.get(key) || {
+      programmeId: session.programmeId,
       programmeName: programme ? programme.nom : 'Programme supprimé',
       place, sessions: 0, present: 0, total: 0, hours: new Map(),
     };
-    const cell = row.hours.get(hour) || { sessions: 0, present: 0, total: 0 };
+    const cell = row.hours.get(hour) || {
+      sessions: 0, present: 0, total: 0, lateStarts: [], lateEnds: [],
+    };
     row.sessions++;
     cell.sessions++;
-    hours.add(hour);
+    const deviation = deviationsBySession.get(session.id);
+    if (deviation && deviation.startDelay > 0) cell.lateStarts.push(deviation);
+    if (deviation && deviation.endDelay > 0) cell.lateEnds.push(deviation);
 
-    supervisionPointages(data, session).forEach(pointage => {
-      if (pointage.statut !== 'present' && pointage.statut !== 'absent') return;
-      if (!memberIds.has(pointage.membreId)) return;
+    pointages.forEach(pointage => {
       cell.total++;
       row.total++;
       if (pointage.statut === 'present') {
@@ -132,11 +136,24 @@ function supervisionHourHeatmap(data, sessions) {
     rows.set(key, row);
   });
 
+  const programmes = new Map();
+  rows.forEach(row => {
+    const programme = programmes.get(row.programmeId) || {
+      id: row.programmeId, name: row.programmeName, hours: new Set(), rows: [],
+    };
+    row.hours.forEach((cell, hour) => programme.hours.add(hour));
+    programme.rows.push(row);
+    programmes.set(row.programmeId, programme);
+  });
+
   return {
-    hours: Array.from(hours).sort((a, b) => a - b),
-    rows: Array.from(rows.values())
-      .sort((a, b) => a.programmeName.localeCompare(b.programmeName, 'fr') || a.place.localeCompare(b.place, 'fr')),
-    sessionsWithoutStart,
+    programmes: Array.from(programmes.values())
+      .map(programme => ({
+        ...programme,
+        hours: Array.from(programme.hours).sort((a, b) => a - b),
+        rows: programme.rows.sort((a, b) => a.place.localeCompare(b.place, 'fr')),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr')),
   };
 }
 
@@ -255,7 +272,6 @@ function supervisionMinutesAfter(actual, usual) {
 
 function supervisionScheduleDeviations(data, selectedSessions, historySessions) {
   const rows = [];
-  let comparableSessions = 0;
 
   selectedSessions.forEach(session => {
     const venue = sessionLieu(session).trim() || 'Lieu non renseigné';
@@ -283,7 +299,6 @@ function supervisionScheduleDeviations(data, selectedSessions, historySessions) 
       ? null
       : supervisionMinutesAfter(actualEnd, usualEnd);
 
-    if (startDelay !== null || endDelay !== null) comparableSessions++;
     if (startDelay > 0 || endDelay > 0) {
       const programme = data.programmes.find(item => item.id === session.programmeId);
       rows.push({
@@ -300,7 +315,7 @@ function supervisionScheduleDeviations(data, selectedSessions, historySessions) 
     }
   });
 
-  return { rows, comparableSessions };
+  return rows;
 }
 
 function renderSupervision() {
@@ -321,7 +336,7 @@ function renderSupervision() {
       && (year === 'toutes' || periodMatches(session.date, year))
   );
   const scheduleDeviations = supervisionScheduleDeviations(d, scheduleSessions, accessibleSessions);
-  const hourHeatmap = supervisionHourHeatmap(d, scheduleSessions);
+  const hourHeatmap = supervisionHourHeatmap(d, scheduleSessions, scheduleDeviations);
   const overall = supervisionRate(sessions.map(session => sessionStats(d, session.id)));
   const coverage = supervisionCoverage(d, sessions);
   const breakdowns = supervisionBreakdowns(d, sessions);
@@ -381,51 +396,53 @@ function renderSupervision() {
     const frequency = sessions.length ? Math.round((place.sessions / sessions.length) * 100) : 0;
     return `<tr><td>${escapeHtml(place.name)}</td><td>${place.sessions}</td><td>${frequency}%</td><td>${rate}%</td></tr>`;
   }).join('');
-  const hourHeaders = hourHeatmap.hours.map(hour => {
-    const nextHour = String((hour + 1) % 24).padStart(2, '0');
-    return `<th>${String(hour).padStart(2, '0')}:00–${nextHour}:00</th>`;
-  }).join('');
-  const hourHeatmapRows = hourHeatmap.rows.map(row => {
-    const cells = hourHeatmap.hours.map(hour => {
-      const cell = row.hours.get(hour);
-      if (!cell) return '<td>—</td>';
-      const rate = cell.total ? Math.round((cell.present / cell.total) * 100) : null;
-      const rateClass = rate === null ? '' : rate >= 80 ? 'is-high' : rate >= 60 ? 'is-medium' : 'is-low';
-      const label = rate === null ? '—' : `${rate}%`;
-      return `<td><span class="supervision-heatmap-rate ${rateClass}" title="${cell.sessions} séance(s), ${cell.present}/${cell.total} pointages">${label}<small>${cell.sessions} séance(s)</small></span></td>`;
+  const heatmapCell = cell => {
+    if (!cell) return '<td class="supervision-heatmap-cell-empty" aria-label="Aucun pointage pour ce créneau"></td>';
+    const rate = cell.total ? Math.round((cell.present / cell.total) * 100) : null;
+    const label = rate === null ? '—' : `${rate}%`;
+    const heatHue = rate === null ? null : rate <= 50 ? 8 + rate * 0.8 : 48 + (rate - 50) * 1.6;
+    const heatStyle = rate === null
+      ? ''
+      : ` style="--heat-hue:${Math.round(heatHue)};--heat-lightness:${Math.round(95 - rate * 0.16)}%"`;
+    const alertMarkup = (kind, deviations, field) => {
+      if (!deviations.length) return '';
+      const maxDelay = Math.max(...deviations.map(deviation => deviation[field]));
+      const details = deviations.map(deviation => {
+        const actual = field === 'startDelay' ? deviation.actualStart : deviation.actualEnd;
+        const usual = field === 'startDelay' ? deviation.usualStart : deviation.usualEnd;
+        return `<small>${escapeHtml(fmtDate(deviation.session.date))} · réel ${supervisionClockLabel(actual)}, habituel ${supervisionClockLabel(usual)} (+${deviation[field]} min)</small>`;
+      }).join('');
+      return `<details class="supervision-heatmap-alert"><summary>${kind} +${maxDelay} min${deviations.length > 1 ? ` · ${deviations.length} cas` : ''}</summary>${details}</details>`;
+    };
+    const cellClass = rate === null ? 'supervision-heatmap-cell-empty' : 'supervision-heatmap-cell';
+    return `<td class="${cellClass}"${heatStyle}><div class="supervision-heatmap-cell-content" title="${cell.sessions} séance(s), ${cell.present}/${cell.total} pointages">${label}<small>${cell.sessions} séance(s)</small>${alertMarkup('Début', cell.lateStarts, 'startDelay')}${alertMarkup('Fin', cell.lateEnds, 'endDelay')}</div></td>`;
+  };
+  const hourHeatmapPanels = hourHeatmap.programmes.map(programme => {
+    const hourHeaders = programme.hours.map(hour => {
+      const nextHour = String((hour + 1) % 24).padStart(2, '0');
+      return `<th>${String(hour).padStart(2, '0')}:00–${nextHour}:00</th>`;
     }).join('');
-    const totalRate = row.total ? Math.round((row.present / row.total) * 100) : null;
-    return `<tr>
-      <td><strong>${escapeHtml(row.programmeName)}</strong><small class="supervision-coverage-context">${escapeHtml(row.place)}</small></td>
-      ${cells}
-      <td>${row.sessions}</td>
-      <td>${totalRate === null ? '—' : totalRate + '%'}</td>
-    </tr>`;
+    const rows = programme.rows.map(row => {
+      const cells = programme.hours.map(hour => heatmapCell(row.hours.get(hour))).join('');
+      const totalRate = row.total ? Math.round((row.present / row.total) * 100) : null;
+      return `<tr>
+        <td><strong>${escapeHtml(row.place)}</strong></td>
+        ${cells}
+        <td>${row.sessions}</td>
+        <td>${totalRate === null ? '—' : totalRate + '%'}</td>
+      </tr>`;
+    }).join('');
+    return `<section class="supervision-heatmap-program">
+      <h4 class="supervision-heatmap-program-title">${escapeHtml(programme.name)}</h4>
+      <table class="data-table supervision-heatmap">
+        <thead><tr><th>Lieu</th>${hourHeaders}<th>Séances</th><th>Taux global</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </section>`;
   }).join('');
   const activityRows = activityBreakdown.categories.map(row =>
     `<tr><td>${escapeHtml(row.name)}</td><td>${row.actif}</td><td>${row.moyen}</td><td>${row.pasDuTout}</td><td>${row.nonRenseigne}</td><td>${row.total}</td></tr>`
   ).join('');
-  const scheduleDeviationRows = scheduleDeviations.rows.map(row => {
-    const timeCell = (actual, usual) => actual === null
-      ? '—'
-      : `<strong>${supervisionClockLabel(actual)}</strong>${usual === null ? '' : `<small class="supervision-coverage-context">Habituel : ${supervisionClockLabel(usual)}</small>`}`;
-    const alerts = [];
-    if (row.startDelay > 0) alerts.push(`Début +${row.startDelay} min`);
-    if (row.endDelay > 0) alerts.push(`Fin +${row.endDelay} min`);
-    return `<tr>
-      <td>${escapeHtml(fmtDate(row.session.date))}</td>
-      <td>${escapeHtml(row.programmeName)}</td>
-      <td>${escapeHtml(row.venue)}</td>
-      <td>${timeCell(row.actualStart, row.usualStart)}</td>
-      <td>${timeCell(row.actualEnd, row.usualEnd)}</td>
-      <td>${alerts.map(alert => `<span class="pill" style="background:var(--terracotta-tint);border-color:var(--terracotta);color:var(--terracotta-dim);font-weight:700;white-space:nowrap;">${alert}</span>`).join(' ')}</td>
-    </tr>`;
-  }).join('');
-  const scheduleDeviationSummary = scheduleDeviations.rows.length
-    ? `${scheduleDeviations.rows.length} séance(s) avec un décalage détecté sur ${scheduleDeviations.comparableSessions} séance(s) comparables.`
-    : scheduleDeviations.comparableSessions
-      ? `Aucun début ou fin après l’horaire habituel détecté sur ${scheduleDeviations.comparableSessions} séance(s) comparables.`
-      : 'Pas encore assez d’historique comparable pour établir les horaires habituels.';
   const signalText = !signal
     ? 'Au moins six séances sont nécessaires pour comparer les trois dernières aux trois précédentes.'
     : signal.difference > 5
@@ -497,24 +514,16 @@ function renderSupervision() {
     </div>
     <div class="card" style="margin-bottom:16px;">
       <h3 class="card-title">Carte thermique — programme, heure et lieu</h3>
-      <div class="card-sub">Chaque ligne associe un programme et un lieu; chaque colonne regroupe l’heure réelle de début par tranche d’une heure. Les cellules indiquent le taux de présence et le nombre de séances.</div>
+      <div class="card-sub">Une carte par programme : les lignes montrent les lieux et les colonnes ses créneaux réels de début. Seuls les créneaux des séances avec pointages sont affichés. Les couleurs représentent le taux de présence; les alertes de début et de fin sont calculées sur les 5 séances précédentes du programme, sans tenir compte du lieu.</div>
       <div class="supervision-heatmap-legend">
-        <span><i class="is-low"></i>Moins de 60 %</span>
-        <span><i class="is-medium"></i>60 à 79 %</span>
-        <span><i class="is-high"></i>80 % et plus</span>
+        <span>0 %</span>
+        <i class="supervision-heatmap-scale" aria-label="Dégradé du taux de présence faible au taux élevé"></i>
+        <span>100 %</span>
+        <span class="supervision-heatmap-no-data">— Aucun pointage</span>
       </div>
-      <div class="table-wrap"><table class="data-table supervision-heatmap">
-        <thead><tr><th>Programme / lieu</th>${hourHeaders}<th>Séances avec heure</th><th>Taux global</th></tr></thead>
-        <tbody>${hourHeatmapRows || `<tr><td colspan="${hourHeatmap.hours.length + 3}">Aucune séance avec heure de début renseignée pour cette période.</td></tr>`}</tbody>
-      </table></div>
-      <p class="supervision-caution" style="margin-top:10px;">Les séances sans heure réelle de début (${hourHeatmap.sessionsWithoutStart}) ne figurent pas dans la carte.</p>
-      <h3 class="card-title" style="margin-top:22px;">Signaux de décalage des horaires habituels</h3>
-      <div class="card-sub">Les heures habituelles de début et de fin sont apprises séparément pour chaque programme, sans tenir compte du lieu, à partir des 5 séances précédentes les plus récentes renseignées. Un signal apparaît dès que le début ou la fin dépasse l’heure habituelle, même légèrement. Le lieu reste affiché pour situer la séance; l’année filtre les séances signalées, pas leur historique.</div>
-      <p class="supervision-signal ${scheduleDeviations.rows.length ? 'is-down' : ''}" style="margin-top:12px;">${escapeHtml(scheduleDeviationSummary)}</p>
-      ${scheduleDeviationRows ? `<div class="table-wrap" style="margin-top:12px;"><table class="data-table">
-        <thead><tr><th>Séance</th><th>Programme</th><th>Lieu</th><th>Début réel / habituel</th><th>Fin réelle / habituelle</th><th>Signal</th></tr></thead>
-        <tbody>${scheduleDeviationRows}</tbody>
-      </table></div>` : ''}
+      <div class="table-wrap supervision-heatmap-scroll">
+        ${hourHeatmapPanels || '<p class="supervision-heatmap-empty">Aucune séance avec pointage pour cette période.</p>'}
+      </div>
     </div>
     <div class="grid grid-2">
       <div class="card">
