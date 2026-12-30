@@ -63,18 +63,10 @@ function supervisionCoverage(data, sessions) {
 function supervisionBreakdowns(data, sessions) {
   const categories = new Map();
   const places = new Map();
-  const programmePlaces = new Map();
   sessions.forEach(session => {
     const place = sessionLieu(session).trim() || 'Lieu non renseigné';
     const placeEntry = places.get(place) || { sessions: 0, present: 0, total: 0 };
     placeEntry.sessions++;
-    const programme = data.programmes.find(item => item.id === session.programmeId);
-    const programmeName = programme ? programme.nom : 'Programme supprimé';
-    const pairKey = session.programmeId + '\u0000' + place;
-    const pairEntry = programmePlaces.get(pairKey) || {
-      programmeId: session.programmeId, programmeName, place, sessions: 0, present: 0, total: 0,
-    };
-    pairEntry.sessions++;
     supervisionPointages(data, session).forEach(pointage => {
       if (pointage.statut !== 'present' && pointage.statut !== 'absent') return;
       const membre = data.membres.find(item => item.id === pointage.membreId);
@@ -86,22 +78,66 @@ function supervisionBreakdowns(data, sessions) {
       if (pointage.statut === 'present') categoryEntry.present++;
       categories.set(category, categoryEntry);
       placeEntry.total++;
-      pairEntry.total++;
       if (pointage.statut === 'present') {
         placeEntry.present++;
-        pairEntry.present++;
       }
     });
     places.set(place, placeEntry);
-    programmePlaces.set(pairKey, pairEntry);
   });
   return {
     categories: Array.from(categories, ([name, values]) => ({ name, ...values }))
       .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'fr')),
     places: Array.from(places, ([name, values]) => ({ name, ...values }))
       .sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name, 'fr')),
-    programmePlaces: Array.from(programmePlaces.values())
-      .sort((a, b) => a.programmeName.localeCompare(b.programmeName, 'fr') || b.sessions - a.sessions),
+  };
+}
+
+function supervisionHourHeatmap(data, sessions) {
+  const rows = new Map();
+  const hours = new Set();
+  const memberIds = new Set(data.membres.map(member => member.id));
+  let sessionsWithoutStart = 0;
+
+  sessions.forEach(session => {
+    const startMinutes = supervisionClockMinutes(session.heureDebut);
+    if (startMinutes === null) {
+      sessionsWithoutStart++;
+      return;
+    }
+
+    const hour = Math.floor(startMinutes / 60);
+    const place = sessionLieu(session).trim() || 'Lieu non renseigné';
+    const key = `${session.programmeId}\u0000${place}`;
+    const programme = data.programmes.find(item => item.id === session.programmeId);
+    const row = rows.get(key) || {
+      programmeName: programme ? programme.nom : 'Programme supprimé',
+      place, sessions: 0, present: 0, total: 0, hours: new Map(),
+    };
+    const cell = row.hours.get(hour) || { sessions: 0, present: 0, total: 0 };
+    row.sessions++;
+    cell.sessions++;
+    hours.add(hour);
+
+    supervisionPointages(data, session).forEach(pointage => {
+      if (pointage.statut !== 'present' && pointage.statut !== 'absent') return;
+      if (!memberIds.has(pointage.membreId)) return;
+      cell.total++;
+      row.total++;
+      if (pointage.statut === 'present') {
+        cell.present++;
+        row.present++;
+      }
+    });
+
+    row.hours.set(hour, cell);
+    rows.set(key, row);
+  });
+
+  return {
+    hours: Array.from(hours).sort((a, b) => a - b),
+    rows: Array.from(rows.values())
+      .sort((a, b) => a.programmeName.localeCompare(b.programmeName, 'fr') || a.place.localeCompare(b.place, 'fr')),
+    sessionsWithoutStart,
   };
 }
 
@@ -228,7 +264,6 @@ function supervisionScheduleDeviations(data, selectedSessions, historySessions) 
     const previousSessions = historySessions
       .filter(previous => previous.id !== session.id
         && previous.programmeId === session.programmeId
-        && (sessionLieu(previous).trim() || 'Lieu non renseigné') === venue
         && supervisionSessionOrder(previous) < order)
       .sort((a, b) => supervisionSessionOrder(a) - supervisionSessionOrder(b));
     const historicalMedian = field => {
@@ -287,6 +322,7 @@ function renderSupervision() {
       && (year === 'toutes' || periodMatches(session.date, year))
   );
   const scheduleDeviations = supervisionScheduleDeviations(d, scheduleSessions, accessibleSessions);
+  const hourHeatmap = supervisionHourHeatmap(d, scheduleSessions);
   const overall = supervisionRate(sessions.map(session => sessionStats(d, session.id)));
   const coverage = supervisionCoverage(d, sessions);
   const breakdowns = supervisionBreakdowns(d, sessions);
@@ -346,9 +382,26 @@ function renderSupervision() {
     const frequency = sessions.length ? Math.round((place.sessions / sessions.length) * 100) : 0;
     return `<tr><td>${escapeHtml(place.name)}</td><td>${place.sessions}</td><td>${frequency}%</td><td>${rate}%</td></tr>`;
   }).join('');
-  const programmePlaceRows = breakdowns.programmePlaces.map(row => {
-    const rate = row.total ? Math.round((row.present / row.total) * 100) : 0;
-    return `<tr><td>${escapeHtml(row.programmeName)}</td><td>${escapeHtml(row.place)}</td><td>${row.sessions}</td><td>${rate}%</td></tr>`;
+  const hourHeaders = hourHeatmap.hours.map(hour => {
+    const nextHour = String((hour + 1) % 24).padStart(2, '0');
+    return `<th>${String(hour).padStart(2, '0')}:00–${nextHour}:00</th>`;
+  }).join('');
+  const hourHeatmapRows = hourHeatmap.rows.map(row => {
+    const cells = hourHeatmap.hours.map(hour => {
+      const cell = row.hours.get(hour);
+      if (!cell) return '<td>—</td>';
+      const rate = cell.total ? Math.round((cell.present / cell.total) * 100) : null;
+      const rateClass = rate === null ? '' : rate >= 80 ? 'is-high' : rate >= 60 ? 'is-medium' : 'is-low';
+      const label = rate === null ? '—' : `${rate}%`;
+      return `<td><span class="supervision-heatmap-rate ${rateClass}" title="${cell.sessions} séance(s), ${cell.present}/${cell.total} pointages">${label}<small>${cell.sessions} séance(s)</small></span></td>`;
+    }).join('');
+    const totalRate = row.total ? Math.round((row.present / row.total) * 100) : null;
+    return `<tr>
+      <td><strong>${escapeHtml(row.programmeName)}</strong><small class="supervision-coverage-context">${escapeHtml(row.place)}</small></td>
+      ${cells}
+      <td>${row.sessions}</td>
+      <td>${totalRate === null ? '—' : totalRate + '%'}</td>
+    </tr>`;
   }).join('');
   const activityRows = activityBreakdown.categories.map(row =>
     `<tr><td>${escapeHtml(row.name)}</td><td>${row.actif}</td><td>${row.moyen}</td><td>${row.pasDuTout}</td><td>${row.nonRenseigne}</td><td>${row.total}</td></tr>`
@@ -444,8 +497,20 @@ function renderSupervision() {
       <p class="supervision-caution" style="margin-top:10px;">Un membre attendu est un membre permanent actuellement inscrit au programme et relevant, à la date de la séance, de ses catégories prioritaires si elles sont définies. Les participants ponctuels (AP) sont exclus. En mode rapide, les membres non cochés sont enregistrés absents par défaut : une couverture de 100 % ne garantit donc pas que chaque absence a été vérifiée. Les changements de catégorie sont historisés; l’historique des inscriptions au programme ne l’est pas, les séances passées utilisent donc les inscriptions actuelles.</p>
     </div>
     <div class="card" style="margin-bottom:16px;">
-      <h3 class="card-title">Décalages d’horaires</h3>
-      <div class="card-sub">Pour chaque programme et lieu, l’horaire habituel est la médiane des 5 séances précédentes renseignées. Un signal apparaît si le début ou la fin est au moins ${SUPERVISION_HOUR_DELAY_MINUTES} minutes plus tard. L’année filtre les séances affichées, pas l’historique utilisé pour les comparer.</div>
+      <h3 class="card-title">Carte thermique — programme, heure et lieu</h3>
+      <div class="card-sub">Chaque ligne associe un programme et un lieu; chaque colonne regroupe l’heure réelle de début par tranche d’une heure. Les cellules indiquent le taux de présence et le nombre de séances.</div>
+      <div class="supervision-heatmap-legend">
+        <span><i class="is-low"></i>Moins de 60 %</span>
+        <span><i class="is-medium"></i>60 à 79 %</span>
+        <span><i class="is-high"></i>80 % et plus</span>
+      </div>
+      <div class="table-wrap"><table class="data-table supervision-heatmap">
+        <thead><tr><th>Programme / lieu</th>${hourHeaders}<th>Séances avec heure</th><th>Taux global</th></tr></thead>
+        <tbody>${hourHeatmapRows || `<tr><td colspan="${hourHeatmap.hours.length + 3}">Aucune séance avec heure de début renseignée pour cette période.</td></tr>`}</tbody>
+      </table></div>
+      <p class="supervision-caution" style="margin-top:10px;">Les séances sans heure réelle de début (${hourHeatmap.sessionsWithoutStart}) ne figurent pas dans la carte.</p>
+      <h3 class="card-title" style="margin-top:22px;">Signaux de décalage des horaires habituels</h3>
+      <div class="card-sub">Les heures habituelles de début et de fin sont apprises séparément pour chaque programme, sans tenir compte du lieu, à partir des 5 séances précédentes renseignées. Un signal apparaît à partir de ${SUPERVISION_HOUR_DELAY_MINUTES} minutes de retard. Le lieu reste affiché pour situer la séance; l’année filtre les séances signalées, pas leur historique.</div>
       <p class="supervision-signal ${scheduleDeviations.rows.length ? 'is-down' : ''}" style="margin-top:12px;">${escapeHtml(scheduleDeviationSummary)}</p>
       ${scheduleDeviationRows ? `<div class="table-wrap" style="margin-top:12px;"><table class="data-table">
         <thead><tr><th>Séance</th><th>Programme</th><th>Lieu</th><th>Début réel / habituel</th><th>Fin réelle / habituelle</th><th>Signal</th></tr></thead>
@@ -488,14 +553,6 @@ function renderSupervision() {
         <div class="table-wrap"><table class="data-table">
           <thead><tr><th>Lieu</th><th>Séances</th><th>Fréquence</th><th>Présence</th></tr></thead>
           <tbody>${placeRows || '<tr><td colspan="4">Aucun lieu renseigné.</td></tr>'}</tbody>
-        </table></div>
-      </div>
-      <div class="card" style="grid-column:1/-1;">
-        <h3 class="card-title">Comparaison programme / lieu</h3>
-        <div class="card-sub">Taux de présence observé par combinaison programme et lieu — comparaison descriptive</div>
-        <div class="table-wrap"><table class="data-table">
-          <thead><tr><th>Programme</th><th>Lieu</th><th>Séances</th><th>Présence</th></tr></thead>
-          <tbody>${programmePlaceRows || '<tr><td colspan="4">Aucune combinaison programme/lieu disponible.</td></tr>'}</tbody>
         </table></div>
       </div>
       <div class="card" style="grid-column:1/-1;">
