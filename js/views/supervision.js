@@ -1,5 +1,8 @@
 /* js/views/supervision.js — Analyses descriptives de présence */
 
+const SUPERVISION_HOUR_HISTORY_SIZE = 5;
+const SUPERVISION_HOUR_DELAY_MINUTES = 30;
+
 function supervisionSessions(data, programmeId, year) {
   return data.sessions
     .filter(session => (programmeId === 'global' || session.programmeId === programmeId)
@@ -185,6 +188,87 @@ function supervisionCompareVenues(data, sessions, venueA, venueB) {
   };
 }
 
+function supervisionClockMinutes(timestamp) {
+  if (!timestamp) return null;
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? null : date.getHours() * 60 + date.getMinutes();
+}
+
+function supervisionMedian(values) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
+}
+
+function supervisionSessionOrder(session) {
+  const timestamp = Date.parse(session.heureDebut || session.heureFin || `${session.date}T00:00:00`);
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function supervisionClockLabel(minutes) {
+  const normalized = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(normalized / 60)).padStart(2, '0')}:${String(normalized % 60).padStart(2, '0')}`;
+}
+
+function supervisionMinutesAfter(actual, usual) {
+  let difference = actual - usual;
+  if (difference > 720) difference -= 1440;
+  if (difference < -720) difference += 1440;
+  return difference;
+}
+
+function supervisionScheduleDeviations(data, selectedSessions, historySessions) {
+  const rows = [];
+  let comparableSessions = 0;
+
+  selectedSessions.forEach(session => {
+    const venue = sessionLieu(session).trim() || 'Lieu non renseigné';
+    const order = supervisionSessionOrder(session);
+    const previousSessions = historySessions
+      .filter(previous => previous.id !== session.id
+        && previous.programmeId === session.programmeId
+        && (sessionLieu(previous).trim() || 'Lieu non renseigné') === venue
+        && supervisionSessionOrder(previous) < order)
+      .sort((a, b) => supervisionSessionOrder(a) - supervisionSessionOrder(b));
+    const historicalMedian = field => {
+      const times = previousSessions
+        .map(previous => supervisionClockMinutes(previous[field]))
+        .filter(time => time !== null)
+        .slice(-SUPERVISION_HOUR_HISTORY_SIZE);
+      return times.length < SUPERVISION_HOUR_HISTORY_SIZE ? null : supervisionMedian(times);
+    };
+    const usualStart = historicalMedian('heureDebut');
+    const usualEnd = historicalMedian('heureFin');
+    const actualStart = supervisionClockMinutes(session.heureDebut);
+    const actualEnd = supervisionClockMinutes(session.heureFin);
+    const startDelay = actualStart === null || usualStart === null
+      ? null
+      : supervisionMinutesAfter(actualStart, usualStart);
+    const endDelay = actualEnd === null || usualEnd === null
+      ? null
+      : supervisionMinutesAfter(actualEnd, usualEnd);
+
+    if (startDelay !== null || endDelay !== null) comparableSessions++;
+    if (startDelay >= SUPERVISION_HOUR_DELAY_MINUTES || endDelay >= SUPERVISION_HOUR_DELAY_MINUTES) {
+      const programme = data.programmes.find(item => item.id === session.programmeId);
+      rows.push({
+        session,
+        programmeName: programme ? programme.nom : 'Programme supprimé',
+        venue,
+        actualStart,
+        usualStart,
+        startDelay,
+        actualEnd,
+        usualEnd,
+        endDelay,
+      });
+    }
+  });
+
+  return { rows, comparableSessions };
+}
+
 function renderSupervision() {
   const d = state.data;
   const allowedProgrammes = d.programmes.filter(programme => accountCanReadProgramme(programme.id));
@@ -197,6 +281,12 @@ function renderSupervision() {
   const programmeId = state.supervisionProgFilter;
   const year = state.supervisionYearFilter || 'toutes';
   const sessions = supervisionSessions(d, programmeId, year);
+  const accessibleSessions = d.sessions.filter(session => accountCanReadProgramme(session.programmeId));
+  const scheduleSessions = accessibleSessions.filter(session =>
+    (programmeId === 'global' || session.programmeId === programmeId)
+      && (year === 'toutes' || periodMatches(session.date, year))
+  );
+  const scheduleDeviations = supervisionScheduleDeviations(d, scheduleSessions, accessibleSessions);
   const overall = supervisionRate(sessions.map(session => sessionStats(d, session.id)));
   const coverage = supervisionCoverage(d, sessions);
   const breakdowns = supervisionBreakdowns(d, sessions);
@@ -263,6 +353,27 @@ function renderSupervision() {
   const activityRows = activityBreakdown.categories.map(row =>
     `<tr><td>${escapeHtml(row.name)}</td><td>${row.actif}</td><td>${row.moyen}</td><td>${row.pasDuTout}</td><td>${row.nonRenseigne}</td><td>${row.total}</td></tr>`
   ).join('');
+  const scheduleDeviationRows = scheduleDeviations.rows.map(row => {
+    const timeCell = (actual, usual) => actual === null
+      ? '—'
+      : `<strong>${supervisionClockLabel(actual)}</strong>${usual === null ? '' : `<small class="supervision-coverage-context">Habituel : ${supervisionClockLabel(usual)}</small>`}`;
+    const alerts = [];
+    if (row.startDelay >= SUPERVISION_HOUR_DELAY_MINUTES) alerts.push(`Début +${row.startDelay} min`);
+    if (row.endDelay >= SUPERVISION_HOUR_DELAY_MINUTES) alerts.push(`Fin +${row.endDelay} min`);
+    return `<tr>
+      <td>${escapeHtml(fmtDate(row.session.date))}</td>
+      <td>${escapeHtml(row.programmeName)}</td>
+      <td>${escapeHtml(row.venue)}</td>
+      <td>${timeCell(row.actualStart, row.usualStart)}</td>
+      <td>${timeCell(row.actualEnd, row.usualEnd)}</td>
+      <td>${alerts.map(alert => `<span class="pill" style="background:var(--terracotta-tint);border-color:var(--terracotta);color:var(--terracotta-dim);font-weight:700;white-space:nowrap;">${alert}</span>`).join(' ')}</td>
+    </tr>`;
+  }).join('');
+  const scheduleDeviationSummary = scheduleDeviations.rows.length
+    ? `${scheduleDeviations.rows.length} séance(s) avec un décalage détecté sur ${scheduleDeviations.comparableSessions} séance(s) comparables.`
+    : scheduleDeviations.comparableSessions
+      ? `Aucun décalage d’au moins ${SUPERVISION_HOUR_DELAY_MINUTES} minutes détecté sur ${scheduleDeviations.comparableSessions} séance(s) comparables.`
+      : 'Pas encore assez d’historique comparable pour établir les horaires habituels.';
   const signalText = !signal
     ? 'Au moins six séances sont nécessaires pour comparer les trois dernières aux trois précédentes.'
     : signal.difference > 5
@@ -331,6 +442,15 @@ function renderSupervision() {
         <tbody>${coverageRows || '<tr><td colspan="5">Aucune séance pour cette période.</td></tr>'}</tbody>
       </table></div>
       <p class="supervision-caution" style="margin-top:10px;">Un membre attendu est un membre permanent actuellement inscrit au programme et relevant, à la date de la séance, de ses catégories prioritaires si elles sont définies. Les participants ponctuels (AP) sont exclus. En mode rapide, les membres non cochés sont enregistrés absents par défaut : une couverture de 100 % ne garantit donc pas que chaque absence a été vérifiée. Les changements de catégorie sont historisés; l’historique des inscriptions au programme ne l’est pas, les séances passées utilisent donc les inscriptions actuelles.</p>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <h3 class="card-title">Décalages d’horaires</h3>
+      <div class="card-sub">Pour chaque programme et lieu, l’horaire habituel est la médiane des 5 séances précédentes renseignées. Un signal apparaît si le début ou la fin est au moins ${SUPERVISION_HOUR_DELAY_MINUTES} minutes plus tard. L’année filtre les séances affichées, pas l’historique utilisé pour les comparer.</div>
+      <p class="supervision-signal ${scheduleDeviations.rows.length ? 'is-down' : ''}" style="margin-top:12px;">${escapeHtml(scheduleDeviationSummary)}</p>
+      ${scheduleDeviationRows ? `<div class="table-wrap" style="margin-top:12px;"><table class="data-table">
+        <thead><tr><th>Séance</th><th>Programme</th><th>Lieu</th><th>Début réel / habituel</th><th>Fin réelle / habituelle</th><th>Signal</th></tr></thead>
+        <tbody>${scheduleDeviationRows}</tbody>
+      </table></div>` : ''}
     </div>
     <div class="grid grid-2">
       <div class="card">
