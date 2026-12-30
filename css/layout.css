@@ -2,21 +2,19 @@
 
 /* ===================== App shell ===================== */
 #app{ display:flex; min-height:100vh; position:relative; }
-#app::before{
-  /* la reliure : une ombre douce là où la couverture rejoint la page */
-  content:''; position:absolute; top:0; bottom:0; left:236px; width:20px;
-  background:linear-gradient(90deg, rgba(20,27,51,0.14), rgba(20,27,51,0) 75%);
-  pointer-events:none; z-index:6;
-}
-
 .sidebar{
   width:236px; flex-shrink:0;
-  background:var(--cover-bg);
   color:var(--cover-ink);
+  display:flex; flex-direction:column;
+  padding:0;
+  position:sticky; top:0; height:100vh; z-index:50;
+}
+.sidebar-panel{
+  width:100%; height:100%;
+  background:var(--cover-bg);
   border-right:1px solid var(--cover-line);
   display:flex; flex-direction:column;
   padding:26px 18px;
-  position:sticky; top:0; height:100vh;
 }
 .brand{ display:flex; align-items:center; gap:10px; padding:0 6px 22px 6px; margin-bottom:18px; border-bottom:1px solid var(--cover-line); }
 .brand-mark{
@@ -35,16 +33,16 @@ nav.tabs{ display:flex; flex-direction:column; gap:3px; }
   display:flex; align-items:center; gap:11px;
   background:none; border:none; color:var(--cover-ink-dim);
   padding:11px 12px; border-radius:var(--radius-sm);
-  font-size:14.5px; font-weight:600; text-align:left;
+  width:100%; font-size:14.5px; font-weight:600; text-align:left;
   position:relative; transition:background 0.18s ease, color 0.18s ease;
 }
 .tab-btn svg{ width:17px; height:17px; opacity:0.9; flex-shrink:0; }
+.tab-btn span{ white-space:nowrap; }
 .tab-btn:hover{ background:var(--cover-surface); color:var(--cover-ink); }
 .tab-btn.active{ background:var(--cover-surface-2); color:var(--cover-ink); }
 .tab-btn.active::before{
-  content:''; position:absolute; right:-19px; top:9px; bottom:9px; width:8px;
-  background:var(--gold); border-radius:0 5px 5px 0; z-index:7;
-  box-shadow:2px 0 4px -1px rgba(0,0,0,0.25);
+  content:''; position:absolute; right:0; top:8px; bottom:8px; width:3px;
+  background:var(--gold); border-radius:3px 0 0 3px;
 }
 .bureau-subtab-btn{
   display:inline-flex; align-items:center; justify-content:center;
@@ -67,6 +65,73 @@ nav.tabs{ display:flex; flex-direction:column; gap:3px; }
 .user-name{ font-size:13.5px; font-weight:700; color:var(--cover-ink); }
 .user-role{ font-size:10.5px; color:var(--cover-ink-faint); }
 .edit-name-btn{ margin-left:auto; background:none; border:none; color:var(--cover-ink-faint); font-size:11px; text-decoration:underline; padding:2px; }
+.signOutBtn{ display:flex; align-items:center; gap:10px; color:var(--cover-ink-faint); background:none; border:none; font-size:11px; padding:2px; }
+.signOutBtn svg{ width:18px; height:18px; flex-shrink:0; }
+
+@media (min-width:821px) and (hover:hover) and (pointer:fine){
+  .sidebar{ width:72px; flex:0 0 72px; }
+  .sidebar-panel{
+    width:72px; overflow:hidden; padding:26px 10px;
+    box-shadow:8px 0 18px -15px rgba(20,27,51,0.65);
+    transition:width 0.22s ease, padding 0.22s ease, box-shadow 0.22s ease;
+  }
+  .sidebar:hover .sidebar-panel,
+  .sidebar:focus-within .sidebar-panel{
+    width:236px; padding-left:18px; padding-right:18px;
+    box-shadow:10px 0 24px -12px rgba(20,27,51,0.42);
+  }
+  .sidebar-panel .brand{ justify-content:center; padding-left:0; padding-right:0; }
+  .sidebar:hover .brand,
+  .sidebar:focus-within .brand{ justify-content:flex-start; padding-left:6px; padding-right:6px; }
+  .sidebar-panel .brand > div:not(.brand-mark),
+  .sidebar-panel .sidebar-org,
+  .sidebar-panel .user-chip > div:not(.avatar),
+  .sidebar-panel .edit-name-btn,
+  .sidebar-panel .signOutBtn span{
+    max-width:0; overflow:hidden; white-space:nowrap;
+    opacity:0; pointer-events:none;
+    transition:max-width 0.22s ease, opacity 0.14s ease;
+  }
+  .sidebar-panel .brand > div:not(.brand-mark){ flex:0 0 auto; }
+  .sidebar-panel .sidebar-org{ margin-bottom:0; }
+  .sidebar-panel .edit-name-btn{ margin-left:0; padding:0; }
+  .sidebar:hover .brand > div:not(.brand-mark),
+  .sidebar:focus-within .brand > div:not(.brand-mark),
+  .sidebar:hover .sidebar-org,
+  .sidebar:focus-within .sidebar-org,
+  .sidebar:hover .user-chip > div:not(.avatar),
+  .sidebar:focus-within .user-chip > div:not(.avatar),
+  .sidebar:hover .edit-name-btn,
+  .sidebar:focus-within .edit-name-btn,
+  .sidebar:hover .signOutBtn span,
+  .sidebar:focus-within .signOutBtn span{
+    opacity:1; pointer-events:auto;
+  }
+  .sidebar:hover .brand > div:not(.brand-mark),
+  .sidebar:focus-within .brand > div:not(.brand-mark){ max-width:180px; }
+  .sidebar:hover .sidebar-org,
+  .sidebar:focus-within .sidebar-org{ max-width:220px; margin-bottom:12px; }
+  .sidebar:hover .user-chip > div:not(.avatar),
+  .sidebar:focus-within .user-chip > div:not(.avatar){ max-width:180px; }
+  .sidebar:hover .edit-name-btn,
+  .sidebar:focus-within .edit-name-btn{ max-width:80px; margin-left:auto; padding:2px; }
+  .sidebar-panel nav.tabs{ width:100%; }
+  .sidebar-panel .tab-btn{ justify-content:flex-start; padding:11px 17px; }
+  .sidebar:hover .tab-btn,
+  .sidebar:focus-within .tab-btn{ justify-content:flex-start; padding:11px 12px; }
+  .sidebar-panel .tab-btn span{
+    position:absolute; left:42px; opacity:0; pointer-events:none;
+    transition:opacity 0.14s ease;
+  }
+  .sidebar:hover .tab-btn span,
+  .sidebar:focus-within .tab-btn span{ opacity:1; }
+  .sidebar-panel .user-chip{ justify-content:center; padding-left:0; padding-right:0; }
+  .sidebar:hover .user-chip,
+  .sidebar:focus-within .user-chip{ justify-content:flex-start; padding-left:6px; padding-right:6px; }
+  .sidebar-panel .signOutBtn{ justify-content:flex-start; width:100%; padding:2px 17px; }
+  .sidebar:hover .signOutBtn,
+  .sidebar:focus-within .signOutBtn{ padding-left:12px; }
+}
 
 main{ flex:1; min-width:0; padding:34px 42px 60px; max-width:1180px; background:var(--paper); }
 .view{ animation:viewIn 0.42s cubic-bezier(.2,.7,.3,1) both; }

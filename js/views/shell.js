@@ -25,36 +25,44 @@ function render() {
     return;
   }
 
+  const sessionActionLabel = sb && sbUser ? 'se déconnecter' : 'se connecter';
   app.innerHTML = `
     <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-mark">${ICONS.mark}</div>
-        <div>
-          <div class="brand-name">Carnet SGM</div>
-          <div class="brand-sub">Registre de présence</div>
-        </div>
-      </div>
-      <nav class="tabs">
-        ${accountCanAccessTab('dashboard') ? tabBtn('dashboard', ICONS.dashboard, 'Tableau de bord') : ''}
-        ${accountCanAccessTab('pointage') ? tabBtn('pointage', ICONS.pointage, 'Pointage') : ''}
-        ${accountCanAccessTab('membres') ? tabBtn('membres', ICONS.membres, 'Membres') : ''}
-        ${accountCanAccessTab('rapports') ? tabBtn('rapports', ICONS.rapports, 'Rapports') : ''}
-        ${accountCanAccessTab('information') ? tabBtn('information', ICONS.information, 'Information') : ''}
-        ${accountCanAccessTab('supervision') ? tabBtn('supervision', ICONS.supervision, 'Supervision') : ''}
-        ${accountCanAccessTab('bureau') ? tabBtn('bureau', ICONS.bureau, 'Bureau') : ''}
-        ${canManageAccounts() ? tabBtn('comptes', ICONS.comptes, 'Comptes') : ''}
-      </nav>
-      <div class="sidebar-footer">
-        <div class="sidebar-org">${isPresidentReadOnly() ? 'Collège des présidents' : 'Commission Administrative'}</div>
-        <div class="user-chip">
-          <div class="avatar">${(state.data.profile.name || '?').trim()[0]?.toUpperCase() || '?'}</div>
+      <div class="sidebar-panel">
+        <div class="brand">
+          <div class="brand-mark">${ICONS.mark}</div>
           <div>
-            <div class="user-name">${escapeHtml(state.data.profile.name)}</div>
-            <div class="user-role">${state.account && state.account.role === 'president' ? 'Président — consultation' : 'Conseil d’Administration'}</div>
+            <div class="brand-name">Carnet SGM</div>
+            <div class="brand-sub">Registre de présence</div>
           </div>
-          ${isPresidentReadOnly() ? '' : '<button class="edit-name-btn" id="editNameBtn">modifier</button>'}
         </div>
-        <button class="edit-name-btn signOutBtn" id="signOutBtn" style="margin-top:8px;">${sb && sbUser ? 'se déconnecter' : 'se connecter'}</button>
+        <nav class="tabs" aria-label="Navigation principale">
+          ${accountCanAccessTab('dashboard') ? tabBtn('dashboard', ICONS.dashboard, 'Tableau de bord') : ''}
+          ${accountCanAccessTab('pointage') ? tabBtn('pointage', ICONS.pointage, 'Pointage') : ''}
+          ${accountCanAccessTab('membres') ? tabBtn('membres', ICONS.membres, 'Membres') : ''}
+          ${accountCanAccessTab('rapports') ? tabBtn('rapports', ICONS.rapports, 'Rapports') : ''}
+          ${accountCanAccessTab('information') ? tabBtn('information', ICONS.information, 'Information') : ''}
+          ${accountCanAccessTab('supervision') ? tabBtn('supervision', ICONS.supervision, 'Supervision') : ''}
+          ${accountCanAccessTab('bureau') ? tabBtn('bureau', ICONS.bureau, 'Bureau') : ''}
+          ${canManageAccounts() ? tabBtn('comptes', ICONS.comptes, 'Comptes') : ''}
+        </nav>
+        <div class="sidebar-footer">
+          <div class="sidebar-org">${isPresidentReadOnly() ? 'Collège des présidents' : 'Commission Administrative'}</div>
+          <div class="user-chip">
+            <div class="avatar">${(state.data.profile.name || '?').trim()[0]?.toUpperCase() || '?'}</div>
+            <div>
+              <div class="user-name">${escapeHtml(state.data.profile.name)}</div>
+              <div class="user-role">${state.account && state.account.role === 'president' ? 'Président — consultation' : 'Conseil d’Administration'}</div>
+            </div>
+            ${isPresidentReadOnly() ? '' : '<button class="edit-name-btn" id="editNameBtn">modifier</button>'}
+          </div>
+          <button class="signOutBtn" id="signOutBtn" title="${sessionActionLabel}" aria-label="${sessionActionLabel}" style="margin-top:8px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 012 2v14a2 2 0 01-2 2h-6"/>
+            </svg>
+            <span>${sessionActionLabel}</span>
+          </button>
+        </div>
       </div>
     </aside>
     <main>
@@ -77,7 +85,8 @@ function render() {
 }
 
 function tabBtn(id, icon, label) {
-  return `<button class="tab-btn ${state.tab === id ? 'active' : ''}" data-tab="${id}">${icon}<span>${label}</span></button>`;
+  const active = state.tab === id;
+  return `<button class="tab-btn ${active ? 'active' : ''}" data-tab="${id}" aria-label="${label}" title="${label}"${active ? ' aria-current="page"' : ''}>${icon}<span>${label}</span></button>`;
 }
 
 function applyReadOnlyUi() {
