@@ -69,20 +69,21 @@ nav.tabs{ display:flex; flex-direction:column; gap:3px; }
 .signOutBtn svg{ width:18px; height:18px; flex-shrink:0; }
 
 @media (min-width:821px) and (hover:hover) and (pointer:fine){
-  .sidebar{ width:72px; flex:0 0 72px; }
+  .sidebar{ pointer-events:none; }
   .sidebar-panel{
     width:72px; overflow:hidden; padding:26px 10px;
+    pointer-events:auto;
     box-shadow:8px 0 18px -15px rgba(20,27,51,0.65);
     transition:width 0.22s ease, padding 0.22s ease, box-shadow 0.22s ease;
   }
-  .sidebar:hover .sidebar-panel,
-  .sidebar:focus-within .sidebar-panel{
+  .sidebar-panel:hover,
+  .sidebar-panel:focus-within{
     width:236px; padding-left:18px; padding-right:18px;
     box-shadow:10px 0 24px -12px rgba(20,27,51,0.42);
   }
   .sidebar-panel .brand{ justify-content:center; padding-left:0; padding-right:0; }
-  .sidebar:hover .brand,
-  .sidebar:focus-within .brand{ justify-content:flex-start; padding-left:6px; padding-right:6px; }
+  .sidebar-panel:hover .brand,
+  .sidebar-panel:focus-within .brand{ justify-content:flex-start; padding-left:6px; padding-right:6px; }
   .sidebar-panel .brand > div:not(.brand-mark),
   .sidebar-panel .sidebar-org,
   .sidebar-panel .user-chip > div:not(.avatar),
@@ -95,42 +96,42 @@ nav.tabs{ display:flex; flex-direction:column; gap:3px; }
   .sidebar-panel .brand > div:not(.brand-mark){ flex:0 0 auto; }
   .sidebar-panel .sidebar-org{ margin-bottom:0; }
   .sidebar-panel .edit-name-btn{ margin-left:0; padding:0; }
-  .sidebar:hover .brand > div:not(.brand-mark),
-  .sidebar:focus-within .brand > div:not(.brand-mark),
-  .sidebar:hover .sidebar-org,
-  .sidebar:focus-within .sidebar-org,
-  .sidebar:hover .user-chip > div:not(.avatar),
-  .sidebar:focus-within .user-chip > div:not(.avatar),
-  .sidebar:hover .edit-name-btn,
-  .sidebar:focus-within .edit-name-btn,
-  .sidebar:hover .signOutBtn span,
-  .sidebar:focus-within .signOutBtn span{
+  .sidebar-panel:hover .brand > div:not(.brand-mark),
+  .sidebar-panel:focus-within .brand > div:not(.brand-mark),
+  .sidebar-panel:hover .sidebar-org,
+  .sidebar-panel:focus-within .sidebar-org,
+  .sidebar-panel:hover .user-chip > div:not(.avatar),
+  .sidebar-panel:focus-within .user-chip > div:not(.avatar),
+  .sidebar-panel:hover .edit-name-btn,
+  .sidebar-panel:focus-within .edit-name-btn,
+  .sidebar-panel:hover .signOutBtn span,
+  .sidebar-panel:focus-within .signOutBtn span{
     opacity:1; pointer-events:auto;
   }
-  .sidebar:hover .brand > div:not(.brand-mark),
-  .sidebar:focus-within .brand > div:not(.brand-mark){ max-width:180px; }
-  .sidebar:hover .sidebar-org,
-  .sidebar:focus-within .sidebar-org{ max-width:220px; margin-bottom:12px; }
-  .sidebar:hover .user-chip > div:not(.avatar),
-  .sidebar:focus-within .user-chip > div:not(.avatar){ max-width:180px; }
-  .sidebar:hover .edit-name-btn,
-  .sidebar:focus-within .edit-name-btn{ max-width:80px; margin-left:auto; padding:2px; }
+  .sidebar-panel:hover .brand > div:not(.brand-mark),
+  .sidebar-panel:focus-within .brand > div:not(.brand-mark){ max-width:180px; }
+  .sidebar-panel:hover .sidebar-org,
+  .sidebar-panel:focus-within .sidebar-org{ max-width:220px; margin-bottom:12px; }
+  .sidebar-panel:hover .user-chip > div:not(.avatar),
+  .sidebar-panel:focus-within .user-chip > div:not(.avatar){ max-width:180px; }
+  .sidebar-panel:hover .edit-name-btn,
+  .sidebar-panel:focus-within .edit-name-btn{ max-width:80px; margin-left:auto; padding:2px; }
   .sidebar-panel nav.tabs{ width:100%; }
   .sidebar-panel .tab-btn{ justify-content:flex-start; padding:11px 17px; }
-  .sidebar:hover .tab-btn,
-  .sidebar:focus-within .tab-btn{ justify-content:flex-start; padding:11px 12px; }
+  .sidebar-panel:hover .tab-btn,
+  .sidebar-panel:focus-within .tab-btn{ justify-content:flex-start; padding:11px 12px; }
   .sidebar-panel .tab-btn span{
     position:absolute; left:42px; opacity:0; pointer-events:none;
     transition:opacity 0.14s ease;
   }
-  .sidebar:hover .tab-btn span,
-  .sidebar:focus-within .tab-btn span{ opacity:1; }
+  .sidebar-panel:hover .tab-btn span,
+  .sidebar-panel:focus-within .tab-btn span{ opacity:1; }
   .sidebar-panel .user-chip{ justify-content:center; padding-left:0; padding-right:0; }
-  .sidebar:hover .user-chip,
-  .sidebar:focus-within .user-chip{ justify-content:flex-start; padding-left:6px; padding-right:6px; }
+  .sidebar-panel:hover .user-chip,
+  .sidebar-panel:focus-within .user-chip{ justify-content:flex-start; padding-left:6px; padding-right:6px; }
   .sidebar-panel .signOutBtn{ justify-content:flex-start; width:100%; padding:2px 17px; }
-  .sidebar:hover .signOutBtn,
-  .sidebar:focus-within .signOutBtn{ padding-left:12px; }
+  .sidebar-panel:hover .signOutBtn,
+  .sidebar-panel:focus-within .signOutBtn{ padding-left:12px; }
 }
 
 main{ flex:1; min-width:0; padding:34px 42px 60px; max-width:1180px; background:var(--paper); }
