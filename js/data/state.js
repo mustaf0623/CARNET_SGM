@@ -61,7 +61,9 @@ let state = {
   reportType: 'presence',
   informationReportPeriod: 'toutes',
   supervisionProgFilter: 'global',
-  supervisionYearFilter: 'toutes',
+  supervisionPeriodFilter: 'all',
+  supervisionDateFrom: '',
+  supervisionDateTo: '',
   supervisionLieuA: '',
   supervisionLieuB: '',
 };

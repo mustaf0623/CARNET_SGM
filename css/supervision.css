@@ -2,7 +2,12 @@
 
 .supervision-filters{ display:flex; gap:10px; flex-wrap:wrap; }
 .supervision-filters select{ min-width:170px; }
+.supervision-filters input[type=date]{ min-width:150px; }
+.supervision-filters #supervisionReportBtn{ align-self:flex-end; }
+.supervision-period-error{ flex-basis:100%; margin:0; color:var(--terracotta-dim); font-size:12px; }
 .supervision-meta{ min-width:72px; color:var(--ink-faint); font-size:11px; text-align:right; }
+.supervision-trend-up{ color:var(--emerald-dim); font-weight:700; }
+.supervision-trend-down{ color:var(--terracotta-dim); font-weight:700; }
 .supervision-signal{ margin:0; padding:14px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--card-2); color:var(--ink-dim); font-size:13px; line-height:1.6; }
 .supervision-signal.is-up{ background:var(--emerald-tint); color:var(--emerald-dim); }
 .supervision-signal.is-down{ background:var(--terracotta-tint); color:var(--terracotta-dim); }
@@ -43,6 +48,8 @@
   .supervision-filters{ width:100%; }
   .supervision-filters .field{ flex:1; min-width:0; }
   .supervision-filters select{ min-width:0; width:100%; }
+  .supervision-filters input[type=date]{ min-width:0; width:100%; }
+  .supervision-filters #supervisionReportBtn{ width:100%; }
   .supervision-venue-filters,.supervision-venue-filters .field{ width:100%; }
   .supervision-venue-filters select{ min-width:0; width:100%; }
   .supervision-meta{ min-width:56px; }

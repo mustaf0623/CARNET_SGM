@@ -2,10 +2,68 @@
 
 const SUPERVISION_HOUR_HISTORY_SIZE = 5;
 
-function supervisionSessions(data, programmeId, year) {
+function supervisionSessionInPeriod(session, period) {
+  return period.valid
+    && (!period.from || session.date >= period.from)
+    && (!period.to || session.date <= period.to);
+}
+
+function supervisionMonthsAgo(dateValue, months) {
+  const [year, month, day] = dateValue.split('-').map(Number);
+  const targetIndex = year * 12 + month - 1 - months;
+  const targetYear = Math.floor(targetIndex / 12);
+  const targetMonth = (targetIndex % 12 + 12) % 12;
+  const lastDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+  return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
+}
+
+function supervisionPreviousMonthEnd(dateValue) {
+  const [year, month] = dateValue.split('-').map(Number);
+  const date = new Date(year, month - 1, 0);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function supervisionPeriodRange(filter, from, to) {
+  const today = todayISO();
+  if (filter === 'all') return { from: '', to: '', label: 'Toutes les périodes', slug: 'toutes-periodes', valid: true };
+  if (filter.indexOf('year:') === 0) {
+    const year = filter.slice(5);
+    if (!/^\d{4}$/.test(year)) return { from: '', to: '', label: 'Période invalide', valid: false };
+    return { from: `${year}-01-01`, to: `${year}-12-31`, label: `Année ${year}`, slug: `annee-${year}`, valid: true };
+  }
+  const rollingMonths = { last3: 3, last6: 6, last12: 12 }[filter];
+  if (rollingMonths) {
+    const currentMonthStart = `${today.slice(0, 7)}-01`;
+    const start = supervisionMonthsAgo(currentMonthStart, rollingMonths);
+    const end = supervisionPreviousMonthEnd(today);
+    return {
+      from: start,
+      to: end,
+      label: `${rollingMonths} derniers mois complets (${fmtDate(start)} – ${fmtDate(end)})`,
+      slug: `derniers-${rollingMonths}-mois`,
+      valid: true,
+    };
+  }
+  if (filter !== 'custom') return { from: '', to: '', label: 'Période invalide', valid: false };
+  const validDate = value => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+    const date = new Date(`${value}T00:00:00`);
+    return !Number.isNaN(date.getTime())
+      && date.getFullYear() === Number(value.slice(0, 4))
+      && date.getMonth() + 1 === Number(value.slice(5, 7))
+      && date.getDate() === Number(value.slice(8, 10));
+  };
+  if (!validDate(from) || !validDate(to)) {
+    return { from: from || '', to: to || '', label: 'Période personnalisée', valid: false };
+  }
+  if (from > to) return { from, to, label: 'Période personnalisée', valid: false };
+  return { from, to, label: `Du ${fmtDate(from)} au ${fmtDate(to)}`, slug: `du-${from}-au-${to}`, valid: true };
+}
+
+function supervisionSessions(data, programmeId, period) {
   return data.sessions
     .filter(session => (programmeId === 'global' || session.programmeId === programmeId)
-      && (year === 'toutes' || periodMatches(session.date, year)))
+      && supervisionSessionInPeriod(session, period))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -193,14 +251,66 @@ function supervisionTrend(sessions, data) {
     byMonth.set(month, row);
   });
   return Array.from(byMonth.values()).sort((a, b) => a.month.localeCompare(b.month))
-    .map(row => ({ ...row, rate: row.total ? Math.round((row.present / row.total) * 100) : 0 }));
+    .filter(row => row.total > 0)
+    .map(row => ({ ...row, rate: Math.round((row.present / row.total) * 100) }));
 }
 
 function supervisionSignal(sessions, data) {
   if (sessions.length < 6) return null;
   const previous = supervisionRate(sessions.slice(-6, -3).map(session => sessionStats(data, session.id)));
   const recent = supervisionRate(sessions.slice(-3).map(session => sessionStats(data, session.id)));
+  if (!previous.total || !recent.total) return null;
   return { previous, recent, difference: recent.rate - previous.rate };
+}
+
+function supervisionProgrammeSignals(data, sessions) {
+  const programmeIds = Array.from(new Set(sessions.map(session => session.programmeId)));
+  return programmeIds.map(programmeId => {
+    const programmeSessions = sessions.filter(session => session.programmeId === programmeId);
+    const previousSessions = programmeSessions.slice(-6, -3);
+    const recentSessions = programmeSessions.slice(-3);
+    const programme = data.programmes.find(item => item.id === programmeId);
+    return {
+      programmeId,
+      programmeName: programme ? programme.nom : 'Programme supprimé',
+      sessions: programmeSessions.length,
+      signal: supervisionSignal(programmeSessions, data),
+      previousRange: previousSessions.length ? [previousSessions[0].date, previousSessions[previousSessions.length - 1].date] : null,
+      recentRange: recentSessions.length ? [recentSessions[0].date, recentSessions[recentSessions.length - 1].date] : null,
+    };
+  }).sort((a, b) => a.programmeName.localeCompare(b.programmeName, 'fr'));
+}
+
+function supervisionForecast(trend, period) {
+  const currentMonth = sessionMonth(todayISO());
+  const completedMonths = trend.filter(row => {
+    if (row.month >= currentMonth) return false;
+    const [year, month] = row.month.split('-').map(Number);
+    const monthEnd = `${row.month}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`;
+    return (!period.from || period.from <= `${row.month}-01`)
+      && (!period.to || period.to >= monthEnd);
+  });
+  if (completedMonths.length < 6) return null;
+
+  const months = completedMonths.slice(-6);
+  for (let index = 1; index < months.length; index++) {
+    const [previousYear, previousMonth] = months[index - 1].month.split('-').map(Number);
+    const [year, month] = months[index].month.split('-').map(Number);
+    const monthDistance = (year - previousYear) * 12 + month - previousMonth;
+    if (monthDistance !== 1) return null;
+  }
+
+  const previous = months.slice(0, 3);
+  const recent = months.slice(3);
+  const averageRate = rows => Math.round(rows.reduce((sum, row) => sum + row.rate, 0) / rows.length);
+  return {
+    expected: averageRate(recent),
+    previous: averageRate(previous),
+    difference: averageRate(recent) - averageRate(previous),
+    lower: Math.min(...months.map(row => row.rate)),
+    upper: Math.max(...months.map(row => row.rate)),
+    months,
+  };
 }
 
 function supervisionCompareVenues(data, sessions, venueA, venueB) {
@@ -328,12 +438,19 @@ function renderSupervision() {
   }
   if (!globalAllowed && state.supervisionProgFilter === 'global') state.supervisionProgFilter = defaultProgramme;
   const programmeId = state.supervisionProgFilter;
-  const year = state.supervisionYearFilter || 'toutes';
-  const sessions = supervisionSessions(d, programmeId, year);
   const accessibleSessions = d.sessions.filter(session => accountCanReadProgramme(session.programmeId));
+  const scopeSessions = accessibleSessions.filter(session =>
+    programmeId === 'global' || session.programmeId === programmeId
+  );
+  const years = getAvailableYears({ ...d, sessions: scopeSessions });
+  let periodFilter = state.supervisionPeriodFilter || 'all';
+  if (periodFilter.indexOf('year:') === 0 && !years.includes(periodFilter.slice(5))) periodFilter = 'all';
+  state.supervisionPeriodFilter = periodFilter;
+  const period = supervisionPeriodRange(periodFilter, state.supervisionDateFrom, state.supervisionDateTo);
+  const sessions = supervisionSessions(d, programmeId, period);
   const scheduleSessions = accessibleSessions.filter(session =>
     (programmeId === 'global' || session.programmeId === programmeId)
-      && (year === 'toutes' || periodMatches(session.date, year))
+      && supervisionSessionInPeriod(session, period)
   );
   const scheduleDeviations = supervisionScheduleDeviations(d, scheduleSessions, accessibleSessions);
   const hourHeatmap = supervisionHourHeatmap(d, scheduleSessions, scheduleDeviations);
@@ -358,17 +475,35 @@ function renderSupervision() {
     ? supervisionCompareVenues(d, sessions, state.supervisionLieuA, state.supervisionLieuB)
     : null;
   const trend = supervisionTrend(sessions, d);
-  const signal = supervisionSignal(sessions, d);
+  const signal = programmeId === 'global' ? null : supervisionSignal(sessions, d);
+  const programmeSignals = programmeId === 'global' ? supervisionProgrammeSignals(d, sessions) : [];
+  const comparableProgrammeSignals = programmeSignals.filter(row => row.signal);
+  const programmeSignalRows = programmeSignals.map(row => `<tr>
+    <td>${escapeHtml(row.programmeName)}</td>
+    <td>${row.sessions}</td>
+    <td>${row.signal
+      ? `${fmtDate(row.previousRange[0])}–${fmtDate(row.previousRange[1])} (${row.signal.previous.rate}%) → ${fmtDate(row.recentRange[0])}–${fmtDate(row.recentRange[1])} (${row.signal.recent.rate}%)`
+      : '—'}</td>
+    <td class="${row.signal && row.signal.difference < -5 ? 'supervision-trend-down' : row.signal && row.signal.difference > 5 ? 'supervision-trend-up' : ''}">
+      ${row.signal ? `${row.signal.difference > 0 ? '+' : ''}${row.signal.difference} points` : 'Données insuffisantes'}
+    </td>
+  </tr>`).join('');
   const latestTrend = trend.slice(-12);
-  const years = getAvailableYears({ ...d, sessions });
   const globalLabel = isPresidentReadOnly() && !state.account.scopeGlobal ? 'Tous les programmes autorisés' : 'Tous les programmes';
   const programmeOptions = (globalAllowed
     ? [`<option value="global" ${programmeId === 'global' ? 'selected' : ''}>${globalLabel}</option>`]
     : []).concat(allowedProgrammes.map(programme =>
       `<option value="${programme.id}" ${programmeId === programme.id ? 'selected' : ''}>${escapeHtml(programme.nom)}</option>`
     )).join('');
-  const yearOptions = [`<option value="toutes" ${year === 'toutes' ? 'selected' : ''}>Toutes les années</option>`]
-    .concat(years.map(item => `<option value="${item}" ${year === item ? 'selected' : ''}>${item}</option>`)).join('');
+  const periodOptions = [
+    `<option value="all" ${periodFilter === 'all' ? 'selected' : ''}>Toutes les périodes</option>`,
+    `<option value="last3" ${periodFilter === 'last3' ? 'selected' : ''}>3 derniers mois</option>`,
+    `<option value="last6" ${periodFilter === 'last6' ? 'selected' : ''}>6 derniers mois</option>`,
+    `<option value="last12" ${periodFilter === 'last12' ? 'selected' : ''}>12 derniers mois</option>`,
+    `<option value="custom" ${periodFilter === 'custom' ? 'selected' : ''}>Période personnalisée</option>`,
+  ].join('') + (years.length ? `<optgroup label="Années">${years.map(item =>
+    `<option value="year:${item}" ${periodFilter === 'year:' + item ? 'selected' : ''}>${item}</option>`
+  ).join('')}</optgroup>` : '');
   const coverageRows = coverage.rows.slice().sort((a, b) => b.session.date.localeCompare(a.session.date)).slice(0, 12)
     .map(row => {
       const programme = d.programmes.find(item => item.id === row.session.programmeId);
@@ -443,8 +578,20 @@ function renderSupervision() {
   const activityRows = activityBreakdown.categories.map(row =>
     `<tr><td>${escapeHtml(row.name)}</td><td>${row.actif}</td><td>${row.moyen}</td><td>${row.pasDuTout}</td><td>${row.nonRenseigne}</td><td>${row.total}</td></tr>`
   ).join('');
-  const signalText = !signal
-    ? 'Au moins six séances sont nécessaires pour comparer les trois dernières aux trois précédentes.'
+  const signalText = programmeId === 'global'
+    ? !comparableProgrammeSignals.length
+      ? 'Aucun programme ne dispose d’au moins six séances dans cette période pour comparer ses trois dernières séances aux trois précédentes.'
+      : (() => {
+        const decreases = comparableProgrammeSignals.filter(row => row.signal.difference < -5);
+        const stable = comparableProgrammeSignals.filter(row => row.signal.difference >= -5 && row.signal.difference <= 5);
+        const increases = comparableProgrammeSignals.filter(row => row.signal.difference > 5);
+        const decreaseSummary = decreases.length
+          ? ` Baisse observée dans : ${decreases.map(row => row.programmeName).join(', ')}.`
+          : '';
+        return `Comparaison interne à ${comparableProgrammeSignals.length} programme(s) : ${increases.length} en hausse, ${stable.length} relativement stable(s), ${decreases.length} en baisse.${decreaseSummary}`;
+      })()
+    : !signal
+      ? 'Au moins six séances sont nécessaires pour comparer les trois dernières aux trois précédentes.'
     : signal.difference > 5
       ? `Hausse du taux de présence de ${signal.difference} points sur les trois dernières séances (${signal.recent.rate}% contre ${signal.previous.rate}%).`
       : signal.difference < -5
@@ -487,12 +634,18 @@ function renderSupervision() {
       </div>
       <div class="supervision-filters">
         <div class="field"><label>Programme</label><select id="supervisionProgramme">${programmeOptions}</select></div>
-        <div class="field"><label>Année</label><select id="supervisionYear">${yearOptions}</select></div>
+        <div class="field"><label for="supervisionPeriod">Période</label><select id="supervisionPeriod">${periodOptions}</select></div>
+        ${periodFilter === 'custom' ? `
+          <div class="field"><label for="supervisionDateFrom">Du</label><input id="supervisionDateFrom" type="date" value="${escapeHtml(state.supervisionDateFrom || '')}"></div>
+          <div class="field"><label for="supervisionDateTo">Au</label><input id="supervisionDateTo" type="date" value="${escapeHtml(state.supervisionDateTo || '')}"></div>
+        ` : ''}
+        <button class="btn btn-primary" id="supervisionReportBtn" type="button" ${period.valid ? '' : 'disabled'}>Exporter le rapport PDF</button>
       </div>
+      ${period.valid ? '' : '<p class="supervision-period-error" role="alert">Choisissez une date de début et une date de fin valides, dans le bon ordre.</p>'}
     </div>
     <div class="grid grid-4" style="margin-bottom:18px;">
       ${statCard('Taux de présence', overall.rate + '%', `${overall.present} présences sur ${overall.total} pointages`, 'stat-emerald')}
-      ${statCard('Séances analysées', sessions.length, year === 'toutes' ? 'toutes années' : year, 'stat-gold')}
+      ${statCard('Séances analysées', sessions.length, period.label, 'stat-gold')}
       ${statCard('Lieux observés', breakdowns.places.length, 'lieux distincts', 'stat-emerald')}
       ${statCard(
         'Couverture du pointage',
@@ -528,7 +681,9 @@ function renderSupervision() {
     <div class="grid grid-2">
       <div class="card">
         <h3 class="card-title">Évolution mensuelle</h3>
-        <div class="card-sub">Taux de présence calculé à partir des pointages pris en compte</div>
+        <div class="card-sub">${programmeId === 'global'
+          ? 'Taux agrégé sur les pointages de tous les programmes accessibles ; une variation peut aussi refléter un changement de répartition entre programmes.'
+          : 'Taux de présence calculé à partir des pointages pris en compte'}</div>
         <div class="ledger">${latestTrend.length ? latestTrend.map(row => `<div class="ledger-row">
           <div class="prog-name">${escapeHtml(monthLabel(row.month))}</div>
           <div class="prog-bar-wrap"><div class="prog-bar-fill" style="width:${row.rate}%"></div></div>
@@ -538,8 +693,14 @@ function renderSupervision() {
       </div>
       <div class="card">
         <h3 class="card-title">Signaux d’évolution</h3>
-        <div class="card-sub">Comparaison descriptive des trois dernières séances avec les trois précédentes</div>
-        <p class="supervision-signal ${signal && signal.difference < -5 ? 'is-down' : signal && signal.difference > 5 ? 'is-up' : ''}">${escapeHtml(signalText)}</p>
+        <div class="card-sub">${programmeId === 'global'
+          ? 'Chaque programme est comparé à lui-même : ses trois dernières séances contre ses trois précédentes.'
+          : 'Comparaison descriptive des trois dernières séances avec les trois précédentes'}</div>
+        <p class="supervision-signal ${programmeId !== 'global' && signal && signal.difference < -5 ? 'is-down' : programmeId !== 'global' && signal && signal.difference > 5 ? 'is-up' : ''}">${escapeHtml(signalText)}</p>
+        ${programmeId === 'global' ? `<div class="table-wrap" style="margin-top:12px;"><table class="data-table">
+          <thead><tr><th>Programme</th><th>Séances</th><th>Périodes et taux comparés</th><th>Écart</th></tr></thead>
+          <tbody>${programmeSignalRows || '<tr><td colspan="4">Aucune séance dans cette portée.</td></tr>'}</tbody>
+        </table></div>` : ''}
       </div>
       <div class="card">
         <h3 class="card-title">Taux de présence par catégorie</h3>
@@ -578,6 +739,8 @@ function renderSupervision() {
 }
 
 function attachSupervisionEvents() {
+  const reportButton = document.getElementById('supervisionReportBtn');
+  if (reportButton) reportButton.addEventListener('click', downloadSupervisionReport);
   const programmeSelect = document.getElementById('supervisionProgramme');
   if (programmeSelect) programmeSelect.addEventListener('change', event => {
     const programmeId = event.target.value;
@@ -589,9 +752,23 @@ function attachSupervisionEvents() {
     state.supervisionProgFilter = programmeId;
     render();
   });
-  const yearSelect = document.getElementById('supervisionYear');
-  if (yearSelect) yearSelect.addEventListener('change', event => {
-    state.supervisionYearFilter = event.target.value;
+  const periodSelect = document.getElementById('supervisionPeriod');
+  if (periodSelect) periodSelect.addEventListener('change', event => {
+    state.supervisionPeriodFilter = event.target.value;
+    if (event.target.value === 'custom') {
+      state.supervisionDateFrom = state.supervisionDateFrom || supervisionMonthsAgo(todayISO(), 3);
+      state.supervisionDateTo = state.supervisionDateTo || todayISO();
+    }
+    render();
+  });
+  const dateFromInput = document.getElementById('supervisionDateFrom');
+  if (dateFromInput) dateFromInput.addEventListener('change', event => {
+    state.supervisionDateFrom = event.target.value;
+    render();
+  });
+  const dateToInput = document.getElementById('supervisionDateTo');
+  if (dateToInput) dateToInput.addEventListener('change', event => {
+    state.supervisionDateTo = event.target.value;
     render();
   });
   const venueASelect = document.getElementById('supervisionLieuA');
