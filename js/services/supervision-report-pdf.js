@@ -160,31 +160,71 @@ function buildSupervisionReportDoc(programmeId, period) {
       paragraph('Aucun mois avec pointages à représenter.');
       return;
     }
+    const firstMonth = rows[0].month;
+    const lastMonth = rows[rows.length - 1].month;
+    const monthIndex = value => {
+      const [year, month] = value.split('-').map(Number);
+      return year * 12 + month - 1;
+    };
+    const firstIndex = monthIndex(firstMonth);
+    const monthCount = monthIndex(lastMonth) - firstIndex + 1;
     const plotX = margin + 13;
     const plotW = contentW - 18;
-    const plotY = y + 2;
-    const plotH = 41;
+    const plotY = y + 3;
+    const plotH = 35;
+    const volumeY = plotY + plotH + 10;
+    const volumeH = 13;
+    const cellW = plotW / monthCount;
+    const rowByMonth = new Map(rows.map(row => [row.month, row]));
+    const maxVolume = Math.max(...rows.map(row => row.total));
     [0, 50, 100].forEach(value => {
       const gridY = plotY + plotH - value / 100 * plotH;
       doc.setDrawColor(...line); doc.line(plotX, gridY, plotX + plotW, gridY);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...faint);
       doc.text(`${value}%`, margin, gridY + 1.5);
     });
-    const points = rows.map((row, index) => ({
-      x: rows.length === 1 ? plotX + plotW / 2 : plotX + index * plotW / (rows.length - 1),
-      y: plotY + plotH - row.rate / 100 * plotH,
-      row,
-    }));
+    doc.setDrawColor(...line); doc.line(plotX, volumeY + volumeH, plotX + plotW, volumeY + volumeH);
+    const points = [];
+    for (let index = 0; index < monthCount; index++) {
+      const monthNumber = firstIndex + index;
+      const monthDate = new Date(Math.floor(monthNumber / 12), monthNumber % 12 + 1, 1);
+      const month = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, '0')}`;
+      const row = rowByMonth.get(month);
+      const centerX = plotX + cellW * (index + 0.5);
+      if (row) {
+        const barW = Math.min(7, cellW * 0.55);
+        const barHeight = maxVolume ? row.total / maxVolume * volumeH : 0;
+        doc.setFillColor(...line);
+        doc.rect(centerX - barW / 2, volumeY + volumeH - barHeight, barW, barHeight, 'F');
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(...faint);
+        doc.text(String(row.total), centerX, volumeY + volumeH - barHeight - 1, { align: 'center' });
+        points.push({
+          x: centerX,
+          y: plotY + plotH - row.rate / 100 * plotH,
+          row,
+          monthIndex: monthNumber,
+        });
+      }
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(...faint);
+      doc.text(`${month.slice(5, 7)}/${month.slice(2, 4)}`, centerX, volumeY + volumeH + 4, { align: 'center' });
+    }
     points.forEach((point, index) => {
-      if (index) {
-        doc.setDrawColor(...emerald); doc.line(points[index - 1].x, points[index - 1].y, point.x, point.y);
+      const previous = points[index - 1];
+      if (previous && point.monthIndex - previous.monthIndex === 1) {
+        doc.setDrawColor(...emerald);
+        doc.line(previous.x, previous.y, point.x, point.y);
       }
       doc.setFillColor(...emeraldDk); doc.circle(point.x, point.y, 1.25, 'F');
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(...faint);
-      doc.text(`${point.row.month.slice(5, 7)}/${point.row.month.slice(2, 4)}`, point.x, plotY + plotH + 6, { align: 'center' });
     });
-    y = plotY + plotH + 13;
-    paragraph('Chaque point représente un mois avec pointages ; le mois en cours peut être partiel.', {
+    y = volumeY + volumeH + 9;
+    doc.setDrawColor(...emerald); doc.line(margin, y + 1, margin + 5, y + 1);
+    doc.setFillColor(...emeraldDk); doc.circle(margin + 2.5, y + 1, 0.9, 'F');
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...faint);
+    doc.text('Taux de présence', margin + 7, y + 2);
+    doc.setFillColor(...line); doc.rect(margin + 45, y - 0.5, 3, 3, 'F');
+    doc.text(`Nombre de pointages (barres, échelle dédiée ; maximum ${maxVolume})`, margin + 50, y + 2, { maxWidth: contentW - 50 });
+    y += 6;
+    paragraph('Les mois sans pointages restent sans donnée ; aucun segment ne relie les mois de part et d’autre d’une lacune. Le dernier mois représenté peut être partiel.', {
       fontSize: 8, color: faint, after: 3,
     });
   };
@@ -203,30 +243,47 @@ function buildSupervisionReportDoc(programmeId, period) {
       doc.text('3 séances récentes', margin + 52, y + 0.5);
       y += 7;
     };
+    const drawScaleLabels = () => {
+      [0, 50, 100].forEach(value => {
+        const x = plotX + plotW * value / 100;
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(...faint);
+        doc.text(`${value}%`, x, y, { align: 'center' });
+      });
+      y += 3;
+    };
     drawLegend();
     const labelW = 47;
-    const barX = margin + labelW;
-    const barW = contentW - labelW - 20;
+    const plotX = margin + labelW;
+    const plotW = contentW - labelW - 28;
+    const deltaX = plotX + plotW + 4;
+    drawScaleLabels();
     rows.forEach(row => {
       if (ensureSpace(12)) {
         section('Comparaison par programme (suite)');
         drawLegend();
+        drawScaleLabels();
       }
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...ink);
-      doc.text(row.programmeName, margin, y + 5, { maxWidth: labelW - 3 });
-      [
-        { value: row.signal.previous.rate, color: gold, offset: 0 },
-        { value: row.signal.recent.rate, color: emerald, offset: 4.5 },
-      ].forEach(bar => {
-        doc.setFillColor(...line); doc.rect(barX, y + bar.offset, barW, 2.6, 'F');
-        if (bar.value > 0) {
-          doc.setFillColor(...bar.color); doc.rect(barX, y + bar.offset, barW * bar.value / 100, 2.6, 'F');
-        }
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8); doc.setTextColor(...faint);
-        doc.text(`${bar.value}%`, barX + barW + 2, y + bar.offset + 2.3);
+      const previousX = plotX + plotW * row.signal.previous.rate / 100;
+      const recentX = plotX + plotW * row.signal.recent.rate / 100;
+      const centerY = y + 4;
+      [0, 50, 100].forEach(value => {
+        const x = plotX + plotW * value / 100;
+        doc.setDrawColor(...line); doc.line(x, y, x, y + 8);
       });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...ink);
+      doc.text(row.programmeName, margin, centerY + 1, { maxWidth: labelW - 3 });
+      doc.setDrawColor(...faint); doc.setLineWidth(0.7);
+      doc.line(previousX, centerY, recentX, centerY);
+      doc.setFillColor(...gold); doc.circle(previousX, centerY, 1.8, 'F');
+      doc.setFillColor(...emerald); doc.circle(recentX, centerY, 1.8, 'F');
+      const delta = row.signal.difference;
+      const deltaLabel = `${delta > 0 ? '+' : ''}${delta} pts`;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
+      doc.setTextColor(...(delta < -5 ? terracotta : delta > 5 ? emeraldDk : faint));
+      doc.text(deltaLabel, deltaX, centerY + 1, { maxWidth: pageW - margin - deltaX });
       y += 11;
     });
+    doc.setLineWidth(0.2);
     y += 4;
   };
   const drawCategoryChart = rows => {
